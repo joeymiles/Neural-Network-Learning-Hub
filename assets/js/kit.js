@@ -48,6 +48,13 @@ function choices(label, list, value, change) {
   paint();
   return el("div", { class: "choice-box" }, el("span", { class: "choice-label", text: label }), row).also(function (b) { b.set = row.set; });
 }
+// A drop-down list with its name above it. list: [value, text] pairs.
+function picker(label, list, value, change) {
+  var pick = el("select", { onchange: function () { change(pick.value); } }, list.map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
+  pick.value = String(value); return el("label", { class: "picker" }, el("span", { text: label }), pick);
+}
+// A part of a page with a heading.
+function section(title) { return el("section", null, el("h2", { text: title }), Array.prototype.slice.call(arguments, 1)); }
 Element.prototype.also = function (f) { f(this); return this; };
 
 // A drawing that keeps its shape at any width. draw(ctx, w, h) uses the fixed size given here.
