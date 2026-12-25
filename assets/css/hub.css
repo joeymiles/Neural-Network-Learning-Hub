@@ -6,7 +6,8 @@
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; }
 body { overflow:hidden; } #app { display:flex; height:100vh; height:100dvh; }
-.loading { padding:40px; }
+/* Only a slow connection gets to see this. */
+.loading { padding:40px; animation:appear 0s 2s both; } @keyframes appear { from { visibility:hidden; } }
 a { color:var(--accent); } h1, h2, h3, h4 { line-height:1.25; margin:0; } h1 { font-size:32px; } h2 { font-size:21px; } h3 { font-size:18px; } h4 { font-size:16px; }
 p { margin:0 0 12px; } p:last-child { margin-bottom:0; }
 button, input, textarea { font:inherit; color:inherit; }
