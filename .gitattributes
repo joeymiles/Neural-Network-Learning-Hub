@@ -1,0 +1,4 @@
+# Keep compiled files and the data built into them byte for byte.
+engine/* -text
+offline/* -text
+engine-source/data/* -text
