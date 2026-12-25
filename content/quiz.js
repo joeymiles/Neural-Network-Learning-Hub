@@ -227,3 +227,24 @@ var QUIZ = [
   { id: "16-11", q: "What stays the same from this course's lesson 9 to the single network?", a: ["Moving hand-written parts into the network", "Adding one more camera at every step", "Labeling every picture by hand again", "Keeping each part separate from the others"], why: "The error at the end can then teach every part. The price is that you can inspect less in the middle." },
   { id: "16-12", q: "Why are the general ideas in this lesson well supported?", a: ["Others have published and tested similar designs", "Tesla has published all of its results in papers", "Every car maker uses exactly the same network", "The talk gave error figures for each of the parts"], why: "Open research such as BEVFormer backs the ideas. It does not measure Tesla's own system." }
 ];
+
+// One line for each lesson, one mark for each of its questions, in the order of the ids: how hard the question is
+// (e easy, m medium, h hard) and which part of the lesson explains it.
+var QUIZ_MARKS = [
+  "e1 e1 h1 e3 e3 m1 e1 e5 m1 m1 e5 e5",
+  "e1 m3 m6 e6 h3 e3 h3 e2 e6 m6 m3 h1",
+  "e2 h3 e3 e3 m3 m3 e3 m3 e3 m2 m6 m6",
+  "e3 e2 m6 m3 m3 e3 h1 h6 m1 e6 m6 e3",
+  "e3 m3 m6 h6 e3 e3 e6 h6 m3 h6 m6 e3",
+  "m3 e3 h3 m2 m1 m2 e3 m3 m6 e6 h6 e6",
+  "e3 e3 e4 m5 m3 e1 h2 e5 e4 h4 h5 m3",
+  "e3 m3 m3 m6 h3 m2 e3 m3 m3 e3 h3 m6",
+  "e1 m2 m5 e1 m2 e1 h6 e2 m5 m2 e1 e5",
+  "e3 e3 m2 h3 h7 e6 e3 m3 m3 m6 h3 e7",
+  "e3 m3 e3 m6 h3 e3 e3 m2 m6 m2 m3 h6",
+  "e2 m4 m5 e3 m3 e3 e3 m3 h5 e5 h3 e2",
+  "e3 m3 m3 e3 e5 e2 h3 m3 e5 m5 h5 m5",
+  "h2 m2 h2 m5 h2 m2 m2 m2 h5 m5 m2 e2",
+  "e3 m5 e7 h7 m7 m2 e3 e7 e1 m7 h5 e7",
+  "e3 e2 m5 m7 m8 e3 m2 h5 m7 h3 h7 m8"
+];

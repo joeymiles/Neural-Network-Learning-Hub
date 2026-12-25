@@ -1,26 +1,18 @@
-// The pages around the lessons: menu, search, glossary words, quizzes, notes and progress.
+// The pages around the lessons: menu, search, glossary words, notes and progress. The quiz pages are in quiz.js.
 var app = document.getElementById("app"), main, crumbs, closers = [];
 
 // ---- what the browser remembers ---------------------------------------------
+// deck: the missed questions. seen: the questions answered at least once. tries: the finished quizzes, newest first.
 // at: the step where the reader left each lesson's Lab, and the network they last explored. side: "folded" when the menu is hidden.
 var STORE = "neuron-hub-2";
-function nothingSaved() { return { read: {}, goals: {}, deck: {}, best: {}, notes: {}, cards: {}, at: {}, theme: "", map: "", side: "" }; }
+function nothingSaved() { return { read: {}, goals: {}, deck: {}, best: {}, notes: {}, cards: {}, at: {}, theme: "", map: "", side: "", seen: {}, tries: [], mastered: 0 }; }
 var saved = nothingSaved();
 try { var old = JSON.parse(localStorage.getItem(STORE)); if (old) for (var part in saved) if (old[part]) saved[part] = old[part]; } catch (e) { /* nothing saved yet, or storage is off */ }
 var canSave = true;
 function save() { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { canSave = false; } }
 
 function day(offset) { var d = new Date(); d.setDate(d.getDate() + (offset || 0)); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-// Missed questions come back after 1, 3 and 7 days. Three right answers on due days and a question leaves the list.
-function remember(q, right) {
-  var c = saved.deck[q.id];
-  if (!right) saved.deck[q.id] = { box: 1, due: day(1) };
-  else if (c && c.due <= day()) { if (c.box === 3) delete saved.deck[q.id]; else saved.deck[q.id] = { box: c.box + 1, due: day(c.box === 1 ? 3 : 7) }; }
-  save();
-}
-function missed(dueOnly) { return QUIZ.filter(function (q) { var c = saved.deck[q.id]; return c && (!dueOnly || c.due <= day()); }); }
 function shuffled(list, random) { var a = list.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-function lessonOf(q) { return +q.id.split("-")[0]; }
 function plural(n, word) { return commas(n) + " " + word + (n === 1 ? "" : "s"); }
 
 // ---- glossary words in the text ---------------------------------------------
@@ -75,7 +67,7 @@ document.addEventListener("click", function (e) {
 });
 document.addEventListener("keydown", function (e) {
   if (e.key === "Escape") { closeCard(true); closeDrawer(); hideSearch(); }
-  if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !clicked(e).closest("input, textarea, select, dialog")) { e.preventDefault(); searchBox.focus(); }
+  if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !clicked(e).closest("input, textarea, select, dialog")) { e.preventDefault(); topSearch.input.focus(); }
 });
 
 // ---- small parts ------------------------------------------------------------
@@ -136,85 +128,41 @@ function leaveSteps() {
 function exploreHere() { lab.keep = true; keepPlace(); travel("#/lab/" + networks[lab.name].slug); }
 function leaveCompareAddress() { try { history.replaceState(history.state, "", location.hash.replace(/\/compare$/, "")); } catch (e) { /* the address keeps its ending */ } }
 
-// ---- quiz -------------------------------------------------------------------
-function quiz(questions, title, lesson) {
-  var box = el("div", { class: "quiz" }), list = shuffled(questions, Math.random), at = 0, right = 0, wrong = [];
-  function finish() {
-    var total = right + wrong.length; if (lesson && total === list.length) { var p = right / total; if (!(saved.best[lesson] >= p)) saved.best[lesson] = p; save(); menu(); }
-    swap(box, el("h2", { text: right + " of " + total + " right", tabindex: "-1" }), total < list.length ? el("p", { class: "note", text: "You stopped after " + plural(total, "question") + " of " + list.length + "." }) : null,
-      el("p", { text: !wrong.length ? "All of them. Come back in a few days and see if it stuck." : "The ones you missed are on your review list and come back tomorrow." }),
-      wrong.length ? el("ul", { class: "plain" }, wrong.map(function (q) { var l = LESSONS[lessonOf(q) - 1]; return el("li", null, q.q + " ", link("#/lesson/" + l.n, "Lesson " + l.n)); })) : null,
-      el("div", { class: "row" }, button("Again", function () { list = shuffled(questions, Math.random); at = right = 0; wrong = []; show(); }, true), wrong.length ? button("Only the missed ones", function () { list = shuffled(wrong, Math.random); at = right = 0; wrong = []; lesson = 0; show(); }) : null, lesson && LESSONS[lesson] ? link("#/lesson/" + (lesson + 1), "Next lesson: " + LESSONS[lesson].title, "btn") : null));
-  }
-  function show() {
-    if (at >= list.length) return finish();
-    var q = list[at], after = el("div", { "aria-live": "polite" }), body, heading = el("h2", { text: q.q, tabindex: "-1" });
-    function answer(ok) {
-      if (ok) right++; else wrong.push(q); remember(q, ok); menu();
-      var l = LESSONS[lessonOf(q) - 1], next = button(at + 1 < list.length ? "Next question" : "See the result", function () { at++; show(); if (at < list.length) box.querySelector("h2").focus({ preventScroll: true }); }, true);
-      swap(after, el("div", { class: "why " + (ok ? "ok" : "no") }, el("b", { text: ok ? "Right. " : "Not quite. " }), mark(el("span", { text: q.why }), l.n), " ", lesson ? null : link("#/lesson/" + l.n, "Lesson " + l.n)), next);
-      next.focus({ preventScroll: true }); next.scrollIntoView({ block: "nearest" });
-    }
-    if (q.a) {
-      body = el("div", { class: "options" }, shuffled(q.a.map(function (t, i) { return [t, i === 0]; }), Math.random).map(function (o) {
-        return el("button", { type: "button", class: "option", "data-right": o[1] ? "1" : null, text: o[0], onclick: function (e) {
-          Array.prototype.forEach.call(body.children, function (b) { b.disabled = true; if (b.dataset.right) { b.classList.add("ok"); add(b, el("span", { class: "sr", text: " (the right answer)" })); } });
-          if (!o[1]) e.currentTarget.classList.add("no"); answer(o[1]);
-        } });
-      }));
-    } else {
-      var order = shuffled(q.order, Math.random), ul = el("ol", { class: "sorter" }); if (order.join() === q.order.join()) order.reverse();
-      var paint = function (focus, locked) { sorter(ul, order, function (a, b) { var t = order[a]; order[a] = order[b]; order[b] = t; paint(b); }, focus, locked); };
-      paint();
-      var check = button("Check the order", function () {
-        var ok = order.join() === q.order.join(); check.remove(); paint(undefined, true);
-        Array.prototype.forEach.call(ul.children, function (li, i) { li.classList.add(order[i] === q.order[i] ? "ok" : "no"); });
-        if (!ok) add(body, el("p", { class: "note" }, el("b", { text: "The right order: " }), q.order.join(" → ")));
-        answer(ok);
-      }, true);
-      body = el("div", null, el("p", { class: "note", text: "Use Up and Down to put these in order." }), ul, check);
-    }
-    swap(box, el("div", { class: "quiz-top" }, el("span", { text: title }), el("span", null, (at + 1) + " of " + list.length, at ? el("button", { type: "button", class: "link stop", onclick: finish, text: "Stop here" }) : null)), el("div", { class: "meter" }, el("span", { style: "width:" + 100 * at / list.length + "%" })), heading, body, after);
-  }
-  show(); return box;
-}
-
 // ---- pages ------------------------------------------------------------------
 var KINDS = { start: "The simplest version", wall: "The wall", fix: "The fix", more: "Good to know" };
 var PAGES = {
-  home: function () {
-    var read = LESSONS.filter(function (l) { return saved.read[l.n]; }).length, next = LESSONS.filter(function (l) { return !saved.read[l.n]; })[0];
-    var goals = 0, done = 0; LESSONS.forEach(function (l) { goals += goalsOf(l).length; done += goalsDone(l); });
-    var due = missed(true).length;
-    return ["Home", [el("div", { class: "hero" }, el("div", null, el("h1", { text: HUB.name }),
-      el("p", { text: "Start with a single neuron and work up to a car that draws its own map of the road from eight cameras. No math background needed. Each lesson takes the simplest version, shows where it breaks, and adds the one idea that fixes it." }),
-      el("div", { class: "row" }, next ? link("#/lesson/" + next.n, (read ? "Continue: " : "Start here: ") + next.title, "btn main") : link("#/quiz", "All lessons read. Take a quiz", "btn main"), link("#/talk", "What is this built on?", "btn"))), network()),
-      el("div", { class: "tiles" },
-        el("a", { class: "tile", href: "#/learn" }, el("span", { text: "Lessons read" }), el("b", { text: read + " of " + LESSONS.length })),
-        el("a", { class: "tile", href: "#/quiz" }, el("span", { text: "Challenges done" }), el("b", { text: done + " of " + goals })),
-        el("a", { class: "tile", href: due ? "#/review" : "#/quiz" }, el("span", { text: "Questions to review today" }), el("b", { text: String(due) }))),
-      el("h2", { text: "Where to go" }), el("div", { class: "areas" }, [
-        ["#/learn", "Learn", LESSONS.length + " lessons in order. Read a short part, then try it on the same page."],
-        ["#/lab", "Lab", "Train real networks in your browser and watch every neuron. A coach explains what happens."],
-        ["#/quiz", "Quiz", "10 to " + QUIZ.length + " questions, a list of the ones you missed, and cards for the words."],
-        ["#/glossary", "Glossary", GLOSSARY.length + " words in plain language, linked wherever they come up."],
-        ["#/map", "Mind map", "The whole course in one picture. Zoom in to a single idea, and see what you already know."],
-        ["#/talk", "Follow the talk", "The talk behind lessons 6 to 14, minute by minute."]
-      ].map(function (a) { return el("a", { class: "area", href: a[0] }, el("b", { text: a[1] }), a[2]); }))]];
-  },
-  learn: function () {
-    return ["Learn", [el("h1", { text: "Learn" }), el("p", { class: "lead", text: "One path from a single neuron to a car that sees. Every lesson takes the simplest version, shows where it breaks, and adds the one idea that fixes it. Then you try it yourself." }),
-      HUB.stages.map(function (s, i) {
-        return el("section", { class: "stage" }, el("div", { class: "stage-head" }, el("span", { class: "stage-num", text: String(i + 1) }), el("div", null, el("h2", { text: s.title }), el("p", { text: s.text }))),
-          el("div", { class: "lesson-cards" }, LESSONS.filter(function (l) { return l.stage === i; }).map(function (l) {
-            return el("a", { class: "lesson-card" + (saved.read[l.n] ? " read" : ""), href: "#/lesson/" + l.n }, el("span", { class: "num", text: "Lesson " + l.n + (saved.read[l.n] ? ", read" : "") }), el("b", { text: l.title }), el("span", { class: "sum", text: l.summary }), el("span", { class: "num", text: "about " + l.minutes + " minutes · " + goalsDone(l) + " of " + goalsOf(l).length + " challenges" }));
-          })));
-      })]];
+  // The mind map comes first, then practice, then the lessons in order. #/home/path goes straight to the lessons.
+  home: function (part) {
+    var next = LESSONS.filter(function (l) { return !saved.read[l.n]; })[0], read = LESSONS.filter(function (l) { return saved.read[l.n]; }).length;
+    var all = 0, done = 0; LESSONS.forEach(function (l) { all += goalsOf(l).length; done += goalsDone(l); });
+    var deck = missed(false).length, due = missed(true).length, taken = saved.tries.length;
+    function tile(label, figure, detail, go) { return el("div", { class: "home-card" }, el("span", { class: "tile-label", text: label }), el("b", { class: typeof figure === "number" ? "tile-num" : "tile-head", text: String(figure) }), el("span", { class: "tile-detail", text: detail }), el("div", { class: "tile-go" }, go)); }
+    if (part === "path") setTimeout(function () { var at = document.getElementById("study-path"); if (at && !main.dataset.kept) main.scrollTop += at.getBoundingClientRect().top - main.getBoundingClientRect().top - 16; }, 0);
+    return ["Home", [el("h1", { text: HUB.name }), el("p", { class: "summary", text: LESSONS.length + " lessons from a single neuron to a car that draws its own map of the road from eight cameras, with real networks to train on the page. No math background needed." }),
+      el("div", { class: "sections" }, el("a", { class: "home-hero", href: "#/map" }, network(), el("span", null, el("b", { text: "Start here: the mind map →" }), el("span", { text: "The whole course in one picture. Click a branch to zoom in, then open its lesson." }))),
+        section("Your practice", el("div", { class: "home-cards three" },
+          tile("Questions in the bank", QUIZ.length, (taken === 1 ? "1 quiz" : taken + " quizzes") + " taken · " + Object.keys(saved.seen).length + " answered at least once", link("#/quiz", "Start a quiz", "btn main")),
+          tile("Missed questions", deck, !deck ? "Questions you miss land here" : due ? due + " due today" : "None due today, next on " + dateText(nextDue()), link("#/missed", "Review missed", "btn")),
+          tile("Questions mastered", saved.mastered || 0, "Three right answers, 1, 3 and 7 days apart", link("#/history", "Quiz history", "btn")))),
+        section("Study path: five stages", el("p", { text: "Go through the stages in order. Every lesson takes the simplest version, shows where it breaks, and adds the one idea that fixes it. The number beside a lesson is how many of its challenges you have done." }),
+          el("div", { class: "row" }, next ? link("#/lesson/" + next.n, (read ? "Continue: " : "Start: ") + next.title, "btn main") : link("#/quiz", "All lessons read. Take a quiz", "btn main"), el("span", { class: "note", text: read + " of " + LESSONS.length + " lessons read" })),
+          el("div", { class: "home-cards path" }, HUB.stages.map(function (s, i) {
+            return el("div", { class: "home-card" }, el("div", null, el("span", { class: "path-over", text: "Stage " + (i + 1) }), el("h3", { text: s.title })), el("p", { text: s.ask + " " + s.text }),
+              el("div", { class: "path-links" }, LESSONS.filter(function (l) { return l.stage === i; }).map(function (l) {
+                var goals = goalsOf(l).length; return el("a", { href: "#/lesson/" + l.n }, el("span", { class: "path-num", text: String(l.n) }), el("span", { text: l.title }), saved.read[l.n] ? el("span", { class: "tick on" }, el("span", { class: "sr", text: "read" })) : null, el("span", { class: "pill", title: "Challenges done", text: goalsDone(l) + "/" + goals }));
+              })));
+          }), el("div", { class: "home-card" }, el("div", null, el("span", { class: "path-over", text: "After stage 5" }), el("h3", { text: "Review" })), el("p", { text: "Explain each branch of the mind map out loud, then take a mixed quiz and clear your missed questions." }),
+            el("div", { class: "path-links" }, [["#/map", "Mind map"], ["#/quiz", "Mixed quiz"], ["#/missed", "Missed questions"]].map(function (a) { return link(a[0], a[1]); })))) ).also(function (n) { n.id = "study-path"; }),
+        section("Beyond the lessons", el("div", { class: "home-cards four" },
+          tile("Lab", Object.keys(networks).length + " networks to train", "Real networks that train in your browser. A coach explains what happens.", link("#/lab", "Open the Lab", "btn")),
+          tile("Challenges", done + " of " + all + " done", "Small tasks in the exercises and the Lab, inside the lessons.", next ? link("#/lesson/" + next.n, "Go to lesson " + next.n, "btn") : link("#/home/path", "See the lessons", "btn")),
+          tile("Glossary", GLOSSARY.length + " words", "Every word in plain language, and flashcards to practice them.", link("#/glossary", "Open the glossary", "btn")),
+          tile("Follow the talk", "26 minutes, step by step", "The talk behind lessons 6 to 14, with the lesson for each part.", link("#/talk", "Open the guide", "btn")))))]];
   },
   // #/lesson/5 is the lesson, /quiz its quiz, /3 its third part, /lab its Lab, and /lab/2 the second step there.
   lesson: function (id, more, step) {
     var l = LESSONS[id - 1]; if (!l) return PAGES.missing();
-    if (more === "quiz") return ["Quiz: " + l.title, [el("p", { class: "back" }, link("#/lesson/" + l.n, "Back to lesson " + l.n)), el("h1", { text: "Quiz: " + l.title }), quiz(QUIZ.filter(function (q) { return lessonOf(q) === l.n; }), "Lesson " + l.n, l.n)]];
+    setup.lesson = l.n;          // the lesson that "Quiz one lesson" starts with
     var atStep = more === "lab" && step !== undefined ? step - 1 : null; if (atStep !== null && !(allSteps(l.n) || [])[atStep]) return PAGES.missing();
     if (more === "lab") more = l.sections.map(function (s) { return s.kind; }).indexOf("lab") + 1;
     if (more !== undefined && !l.sections[more - 1]) return PAGES.missing();
@@ -222,39 +170,45 @@ var PAGES = {
     var terms = GLOSSARY.filter(function (g) { return g.lesson === l.n; }), before = LESSONS[l.n - 2], after = LESSONS[l.n];
     var readBox = el("input", { type: "checkbox", onchange: function () { if (readBox.checked) saved.read[l.n] = day(); else delete saved.read[l.n]; save(); menu(); } }); readBox.checked = !!saved.read[l.n];
     var talk = l.talk && el("aside", { class: "aside talk" }, el("b", { text: "In the talk" }), l.talk.at ? el("span", { class: "at" }, "at ", talkLink(l.talk.at)) : null, mark(el("p", { text: l.talk.text }), l.n), l.talk.link ? link(l.talk.link[1], l.talk.link[0]) : null);
-    return ["Lesson " + l.n + ": " + l.title, [el("article", { class: "lesson" },
-      el("p", { class: "over", text: "Lesson " + l.n + " · " + HUB.stages[l.stage].title + " · about " + l.minutes + " minutes" }, null, link("#/map/" + l.n, "See it on the mind map", "map-link")), el("h1", { text: l.title }), mark(el("p", { class: "lead", text: l.summary }), l.n),
+    return ["Lesson " + l.n + ": " + l.title, [el("div", { class: "lesson-bar" }, el("span", { text: "Lesson " + l.n + " of " + LESSONS.length + " · about " + l.minutes + " minutes" }), el("div", { class: "row" }, link("#/map/" + l.n, "See it on the mind map", "btn"), link("#/quiz/lesson/" + l.n, "Quiz on lesson " + l.n, "btn main"))), el("article", { class: "lesson" },
+      el("h1", { text: l.title }), mark(el("p", { class: "lead", text: l.summary }), l.n),
       el("div", { class: "goal-box" }, el("b", { text: "After this you can" }), el("ul", null, l.goals.map(function (g) { return el("li", { text: g }); }))),
       l.sections.map(function (s, i) { return s.kind === "exercise" || s.kind === "lab" ? (s.kind === "lab" ? labSection(l, s, atStep) : exerciseBox(l)).also(function (n) { n.dataset.part = i + 1; }) : el("section", { class: "step " + s.kind, "data-part": i + 1 }, el("span", { class: "tag", text: KINDS[s.kind] }), el("h2", { text: s.h }), mark(el("div", { html: s.html }), l.n)); }),
       talk,
-      el("section", null, el("h2", { text: "Check yourself" }), el("p", null, QUIZ.filter(function (q) { return lessonOf(q) === l.n; }).length + " short questions. Each answer is explained."), el("div", { class: "row" }, link("#/lesson/" + l.n + "/quiz", saved.best[l.n] !== undefined ? "Take the quiz again (best: " + percent(saved.best[l.n]) + ")" : "Take the quiz", "btn main"))),
+      el("section", null, el("h2", { text: "Check yourself" }), el("p", null, QUIZ.filter(function (q) { return lessonOf(q) === l.n; }).length + " short questions. Each answer is explained."), el("div", { class: "row" }, link("#/quiz/lesson/" + l.n, saved.best[l.n] !== undefined ? "Take the quiz again (best: " + percent(saved.best[l.n]) + ")" : "Take the quiz", "btn main"))),
       el("section", null, el("h2", { text: "Think it through" }), el("p", { text: "Write a line or two before you open the answer. Most of these have more than one good answer. Your notes stay in this browser." }), l.discuss.map(function (d, i) { return discuss(l, d, i); })),
       terms.length ? el("section", null, el("h2", { text: "New words in this lesson" }), el("dl", { class: "terms" }, terms.map(function (g) { return [el("dt", null, link("#/glossary/" + g.id, g.name)), el("dd", { text: g.text })]; }))) : null,
       el("section", null, el("h2", { text: "Sources and further reading" }), el("ul", { class: "sources" }, l.sources.map(function (s) { return el("li", null, link(s[1], s[0])); }))),
       el("label", { class: "read-it" }, readBox, " I have read this lesson"),
       el("nav", { class: "pager", "aria-label": "Lessons" }, before ? link("#/lesson/" + before.n, "← " + before.title, "btn") : el("span"), after ? link("#/lesson/" + after.n, after.title + " →", "btn main") : link("#/quiz", "Quiz yourself on everything →", "btn main")))]];
   },
+  // #/glossary/<word> opens one word. The words and the flashcards follow the filters.
   glossary: function (id) {
-    var filter = el("input", { type: "search", placeholder: "Filter the words", "aria-label": "Filter the words", oninput: function () { paint(filter.value.trim().toLowerCase()); } }), list = el("dl", { class: "terms big" });
-    function paint(f) {
-      var hits = GLOSSARY.filter(function (g) { return !f || (g.name + " " + g.text + " " + g.forms.join(" ")).toLowerCase().indexOf(f) >= 0; });
-      swap(list, hits.length ? hits.map(function (g) { var l = LESSONS[g.lesson - 1]; return el("div", { id: "w-" + g.id, class: g.id === id ? "here" : "" }, el("dt", { text: g.name }), el("dd", null, mark(el("span", { text: g.text }), 0, g.id), " ", link("#/lesson/" + l.n, "Lesson " + l.n))); }) : el("p", { text: "No word matches that." }));
+    var kept = trail.words[step] || { q: "", stage: "all", letter: "" }, list = el("div", { class: "words" }), count = el("p", { "aria-live": "polite" }), letters = el("div", { class: "letters", role: "group", "aria-label": "First letter" }), cards = flashcards(), shown;
+    if (id && id !== "cards" && !GLOSSARY.some(function (g) { return g.id === id; })) return PAGES.missing();
+    var box = el("input", { type: "search", id: "word-filter", placeholder: "e.g. gradient, camera, memory", oninput: function () { kept.q = box.value; paint(); } }); box.value = kept.q;
+    var firsts = GLOSSARY.map(function (g) { return g.name.charAt(0).toUpperCase(); }).filter(function (c, i, a) { return a.indexOf(c) === i; }).sort();
+    ["All"].concat(firsts).forEach(function (c) { var v = c === "All" ? "" : c; letters.appendChild(el("button", { type: "button", value: v, text: c, onclick: function () { kept.letter = v; paint(); } })); });
+    function fold(on) { Array.prototype.forEach.call(list.querySelectorAll("details"), function (d) { d.open = on; }); }
+    function paint() {
+      trail.words[step] = kept; var q = kept.q.trim().toLowerCase();
+      shown = GLOSSARY.filter(function (g) { return (kept.stage === "all" || LESSONS[g.lesson - 1].stage === +kept.stage) && (!kept.letter || g.name.charAt(0).toUpperCase() === kept.letter) && (!q || (g.name + " " + g.text + " " + g.forms.join(" ")).toLowerCase().indexOf(q) >= 0); })
+        .sort(function (a, b) { return (b.name.toLowerCase() === q) - (a.name.toLowerCase() === q) || a.name.localeCompare(b.name); });
+      Array.prototype.forEach.call(letters.children, function (b) { b.setAttribute("aria-pressed", String(b.value === kept.letter)); });
+      count.textContent = shown.length + " of " + GLOSSARY.length + " words";
+      swap(list, shown.length ? shown.map(function (g) { var l = LESSONS[g.lesson - 1]; return el("details", { id: "w-" + g.id, open: g.id === id }, el("summary", null, el("i", { class: "chev", "aria-hidden": "true" }), el("b", { text: g.name }), el("span", { text: l.title })), el("div", null, mark(el("p", { text: g.text }), 0, g.id), link("#/lesson/" + l.n, "Lesson " + l.n + " · " + l.title, "chip"))); }) : el("p", { class: "note", text: "No word matches these filters." }));
+      cards.deal(shown.length ? shown : GLOSSARY);
     }
-    paint("");
-    if (id) setTimeout(function () { var n = document.getElementById("w-" + id); if (n) n.scrollIntoView({ block: "center" }); }, 0);
-    return ["Glossary", [el("h1", { text: "Glossary" }), el("p", { class: "lead", text: GLOSSARY.length + " words in plain language. In the lessons, click any word with a dotted line to see its meaning on the spot." }), el("div", { class: "row" }, filter, link("#/cards", "Practice with cards", "btn")), list]];
+    var part = section("Search the glossary", el("div", { class: "picker" }, el("label", { for: "word-filter", text: "Search words and meanings" }), box), choices("Stage", [["all", "All"]].concat(HUB.stages.map(function (s, i) { return [String(i), s.title]; })), kept.stage, function (v) { kept.stage = v; paint(); }).also(bare), letters,
+      el("div", { class: "row spread" }, count, el("div", { class: "row" }, button("Expand all", function () { fold(true); }), button("Collapse all", function () { fold(false); }))), list);
+    paint();
+    if (id) setTimeout(function () { var n = document.getElementById(id === "cards" ? "flashcards" : "w-" + id); if (n && !main.dataset.kept) n.scrollIntoView({ block: id === "cards" ? "start" : "center" }); }, 0);
+    return ["Glossary", [el("h1", { text: "Glossary A–Z" }), el("p", { class: "summary", text: "The words of the course in plain language, and the lesson that explains each. Search, filter, or open any word. Doubles as a set of flashcards." }),
+      el("div", { class: "sections" }, section("In plain English", el("p", { text: "Type in the box or pick a letter, then click a word to see what it means and where it is explained. In the lessons, click any word with a dotted line to see its meaning on the spot." })), part,
+        section("Flashcards", el("p", { text: "Practice with the words shown above. Say the meaning out loud in your own words, then turn the card." }), cards).also(function (n) { n.id = "flashcards"; }))]];
   },
-  quiz: function () {
-    var due = missed(true).length, all = missed(false).length;
-    return ["Quiz", [el("h1", { text: "Quiz" }), el("p", { class: "lead", text: "Questions to check yourself, and cards for the words. Every answer is explained." }),
-      el("div", { class: "tiles" },
-        el("a", { class: "tile", href: "#/mixed" }, el("span", { text: "Mixed quiz" }), el("b", { text: "10 to " + QUIZ.length + " questions" }), el("span", { text: "You choose how many" })),
-        el("a", { class: "tile", href: "#/review" }, el("span", { text: "Missed questions" }), el("b", { text: due + " due" }), el("span", { text: all + " on the list" })),
-        el("a", { class: "tile", href: "#/cards" }, el("span", { text: "Word cards" }), el("b", { text: GLOSSARY.length + " words" }), el("span", { text: plural(Object.keys(saved.cards).length, "word") + " known" }))),
-      el("h2", { text: "Lesson by lesson" }), el("div", { class: "table-wrap" }, el("table", null, el("thead", null, el("tr", null, ["Lesson", "Quiz", "Exercise", "Challenges"].map(function (t) { return el("th", { text: t }); }))), el("tbody", null, LESSONS.map(function (l) {
-        return el("tr", null, el("td", null, link("#/lesson/" + l.n, l.n + ". " + l.title)), el("td", null, link("#/lesson/" + l.n + "/quiz", saved.best[l.n] === undefined ? "Take it" : "Best " + percent(saved.best[l.n]))), el("td", null, l.exercise ? link("#/exercise/" + l.n, EXERCISES[l.exercise].title) : link("#/lesson/" + l.n + "/lab", "In the Lab")), el("td", { text: goalsDone(l) + " of " + goalsOf(l).length }));
-      }))))]];
-  },
+  quiz: function (kind, n) { return kind === "run" ? quizRun() : kind === undefined || kind === "missed" || kind === "lesson" ? quizSetup(kind, n) : PAGES.missing(); },
+  missed: missedPage,
   exercise: function (id) { var l = LESSONS[id - 1]; return l && l.exercise ? ["Exercise: " + EXERCISES[l.exercise].title, [el("p", { class: "back" }, link("#/lesson/" + l.n, "Read the lesson: " + l.title)), exerciseBox(l)]] : PAGES.missing(); },
   // The whole Lab with one of its networks. #/lab/xor/compare opens it with Compare settings.
   lab: function (slug, more) {
@@ -262,34 +216,6 @@ var PAGES = {
     if (saved.at.lab !== slug) { saved.at.lab = slug; save(); }
     var box = el("div", { class: "lab-box" }); box.place = { name: name, compare: more === "compare" };
     return ["Lab: " + networks[name].title, [el("h1", { class: "sr", text: "Lab: " + networks[name].title }), box], "full"];
-  },
-  mixed: function () {
-    var known = QUIZ.filter(function (q) { return saved.read[lessonOf(q)]; }), from = known.length ? "read" : "all", many = 20, box = el("div"), counts = el("div");
-    function pool() { return from === "read" ? known : QUIZ; }
-    function paint() { var n = pool().length, sizes = [10, 20, 40, 80].filter(function (x) { return x < n; }); if (sizes.indexOf(many) < 0) many = sizes.length ? sizes[Math.min(1, sizes.length - 1)] : 0; swap(counts, choices("How many questions?", sizes.concat([[0, "All " + n]]), many, function (v) { many = v; })); }
-    paint();
-    swap(box, el("p", { class: "lead", text: "Questions from different lessons, in a new order each time." }), known.length ? choices("From which lessons?", [["read", "The ones I have read"], ["all", "All lessons"]], from, function (v) { from = v; paint(); }) : null, counts,
-      button("Start the quiz", function () { var list = shuffled(pool(), Math.random); swap(box, quiz(many ? list.slice(0, many) : list, "Mixed quiz")); box.querySelector("h2").focus({ preventScroll: true }); main.scrollTop = 0; }, true));
-    box.className = "setup";
-    return ["Mixed quiz", [el("h1", { text: "Mixed quiz" }), box]];
-  },
-  review: function () {
-    var due = missed(true), all = missed(false);
-    return ["Review", [el("h1", { text: "Missed questions" }), due.length ? quiz(due, "Review") : [el("p", { class: "lead", text: all.length ? "Nothing is due today. " + plural(all.length, "question") + " will come back later." : "Nothing here yet. Questions you miss in a quiz land here." }), el("p", { text: "A missed question comes back the next day, then after 3 days, then after 7. Get it right each time and it leaves the list." }), all.length ? button("Practice them anyway", function () { swap(main.firstChild, el("h1", { text: "Missed questions" }), quiz(all, "Extra practice")); }, true) : link("#/mixed", "Take a mixed quiz", "btn main")]]];
-  },
-  cards: function () {
-    var list, at = 0, box = el("div", { class: "flash" });
-    function deal() { list = shuffled(GLOSSARY.filter(function (g) { return !saved.cards[g.id]; }), Math.random); at = 0; show(); }
-    function show() {
-      if (at >= list.length) { swap(box, el("p", { class: "lead", text: "You have marked every word as known." }), button("Start over with all words", function () { saved.cards = {}; save(); deal(); }, true)); if (list.length && GLOSSARY.some(function (g) { return !saved.cards[g.id]; })) deal(); return; }
-      var g = list[at], back = el("div", { "aria-live": "polite" }), show1 = button("Show the meaning", function () {
-        show1.remove(); add(back, el("p", { class: "lead", text: g.text })); add(back, link("#/lesson/" + g.lesson, "Lesson " + g.lesson + ": " + LESSONS[g.lesson - 1].title));
-        var knew = button("I knew it", function () { saved.cards[g.id] = day(); save(); at++; show(); }, true); add(back, el("div", { class: "row" }, knew, button("Not yet", function () { at++; show(); }))); knew.focus();
-      }, true);
-      swap(box, el("p", { class: "note", text: Object.keys(saved.cards).length + " of " + GLOSSARY.length + " known" }), el("h2", { text: g.name }), back, show1); show1.focus({ preventScroll: true });
-    }
-    setTimeout(deal, 0);
-    return ["Word cards", [el("h1", { text: "Word cards" }), el("p", { class: "lead", text: "Say the meaning out loud in your own words, then turn the card." }), box]];
   },
   talk: function () {
     return ["Follow the talk", [el("h1", { text: "Follow the talk" }), el("p", { class: "lead" }, "Lessons 6 to 14 follow ", link(HUB.talk, "Andrej Karpathy's part of Tesla AI Day"), " from August 2021. The clip runs for about 26 minutes. This page tells you what is coming up and which lesson explains it."),
@@ -300,17 +226,28 @@ var PAGES = {
       el("p", { text: "This course is independent. It is not connected to Tesla or to Andrej Karpathy, and it uses no slides or footage from the talk. All drawings and exercises are its own." }),
       el("ul", { class: "sources" }, [SRC.talk, SRC.transcript, SRC.transcript2, SRC.chen].map(function (s) { return el("li", null, link(s[1], s[0])); }))]];
   },
-  about: function () {
-    var note = el("p", { class: "note", "aria-live": "polite", text: canSave ? "" : "This browser does not allow saving, so progress is lost when you close the page." }), sure = false;
-    var wipe = button("Reset my progress", function () { if (!sure) { sure = true; wipe.textContent = "Press again to delete everything"; return; } try { localStorage.removeItem(STORE); } catch (e) { /* nothing to remove */ } var look = saved; saved = nothingSaved(); saved.theme = look.theme; saved.map = look.map; saved.side = look.side; sure = false; wipe.textContent = "Reset my progress"; note.textContent = "Everything is reset."; menu(); });
-    return ["About", [el("h1", { text: "About" }), el("p", { class: "lead", text: HUB.name + " is a free course on neural networks for people who are new to them." }), el("p", { text: "Your progress, quiz results and notes stay in this browser. Nothing is sent anywhere, and there are no accounts, ads or tracking." }), el("p", { text: "Red means above zero and blue means below zero in all drawings. In puzzles with two groups of dots, red is yes and blue is no." }), el("p", { text: "This course explains ideas. It does not say how safe any car or product is." }), 
-      el("h2", { text: "The Lab" }), el("p", { text: "The networks in the Lab are real. They are small, and they train inside your browser. The server readings, support reports and sentences in it are made up. The handwritten digits are real." }),
-      el("p", null, "The Lab is the browser version of ", link(HUB.desktop, "PSNeuron"), ", a free desktop app for Windows."),
-      el("h2", { text: "Credits" }), el("ul", { class: "sources" },
+  about: function (open) {
+    var note = el("p", { class: "note", "aria-live": "polite", text: canSave ? "" : "This browser does not allow saving, so progress is lost when you close the page." }), list = el("div", null, historyList(open === true));
+    function row(title, detail, act) { return el("div", { class: "set-row" }, el("div", null, el("b", { text: title }), el("span", { text: detail })), act); }
+    var look = button(theme() === "dark" ? "Use the light theme" : "Use the dark theme", function () { themeButton.click(); look.textContent = theme() === "dark" ? "Use the light theme" : "Use the dark theme"; });
+    function wipe() { try { localStorage.removeItem(STORE); } catch (e) { /* nothing to remove */ } var kept = saved; saved = nothingSaved(); ["theme", "map", "side"].forEach(function (k) { saved[k] = kept[k]; }); trail.runs = {}; save(); note.textContent = "Everything is reset."; swap(list, historyList(false)); menu(); }
+    return ["About and settings", [el("h1", { text: "About and settings" }), el("p", { class: "summary", text: HUB.name + " is a free course on neural networks for people who are new to them." }),
+      el("div", { class: "sections" }, section("Settings", el("div", { class: "set-list" }, row("Theme", "Dark or light. The button in the top bar does the same.", look),
+        row("Your progress", "Lessons read, challenges, quiz results, missed questions and notes. All of it stays in this browser.", button("Reset my progress", function () { ask("Reset your progress?", "This deletes your lessons read, challenges, quiz history, missed questions and notes from this browser. It can't be undone.", [["Keep everything", null, true], ["Delete everything", wipe]]); }))), note),
+      list,
+      section("About this course", el("p", { text: "Nothing you do here is sent anywhere, and there are no accounts, ads or tracking." }), el("p", { text: "Red means above zero and blue means below zero in all drawings. In puzzles with two groups of dots, red is yes and blue is no." }), el("p", { text: "This course explains ideas. It does not say how safe any car or product is." })),
+      section("The Lab", el("p", { text: "The networks in the Lab are real. They are small, and they train inside your browser. The server readings, support reports and sentences in it are made up. The handwritten digits are real." }),
+        el("p", null, "The Lab is the browser version of ", link(HUB.desktop, "PSNeuron"), ", a free desktop app for Windows.")),
+      section("Credits", el("ul", { class: "sources" },
         el("li", null, "Handwritten digits: ", link("https://doi.org/10.24432/C50P49", "Optical Recognition of Handwritten Digits"), " by E. Alpaydin and C. Kaynak, UCI Machine Learning Repository, ", link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), "."),
         el("li", null, "The engine is written in C# and runs on ", link("https://github.com/dotnet/runtime", ".NET"), ", which is free software under the MIT license."),
-        el("li", null, "What the lessons are based on is listed at the end of each lesson, and on ", link("#/talk", "Follow the talk"), ".")),
-      el("h2", { text: "Your data" }), el("div", { class: "row" }, wipe), note]];
+        el("li", null, "What the lessons are based on is listed at the end of each lesson, and on ", link("#/talk", "Follow the talk"), "."))))], "column"];
+  },
+  // The history is a part of About and settings. One quiz from it is a page of its own.
+  history: function (id) {
+    if (id) return historyPage(id);
+    setTimeout(function () { var at = document.getElementById("quiz-history"); if (at && !main.dataset.kept) main.scrollTop += at.getBoundingClientRect().top - main.getBoundingClientRect().top - 16; }, 0);
+    return PAGES.about(true);
   },
   map: function (kind, more) { return MapView.page(kind, more) || PAGES.missing(); },
   missing: function () { return ["Not found", [el("h1", { text: "This page does not exist" }), link("#/home", "Go to Home", "btn main")]]; }
@@ -319,6 +256,27 @@ function discuss(l, d, i) {
   var key = l.n + "." + i, area = el("textarea", { rows: 3, "aria-label": "Your answer", placeholder: "Your answer" }); area.value = saved.notes[key] || "";
   area.addEventListener("input", function () { if (area.value.trim()) saved.notes[key] = area.value; else delete saved.notes[key]; save(); });
   return el("div", { class: "discuss" }, el("p", null, el("b", { text: d[0] })), area, el("details", null, el("summary", { text: "One good answer" }), mark(el("p", { text: d[1] }), l.n)));
+}
+// One word at a time. deal(words) chooses from which words. Words marked as known stay out until the reader starts over.
+function flashcards() {
+  var pool = [], word = null, turned = false, meaningFirst = false, card = el("button", { type: "button", class: "flip", onclick: function () { turned = !turned; paint(); } }), row = el("div", { class: "row center" }), note = el("p", { class: "note center" });
+  function left() { return pool.filter(function (g) { return !saved.cards[g.id]; }); }
+  function next() { var from = left(), other = from.filter(function (g) { return g !== word; }); from = other.length ? other : from; word = from[Math.floor(Math.random() * from.length)] || null; turned = false; paint(); }
+  function paint() {
+    var meaning = turned !== meaningFirst;
+    card.disabled = !word; card.classList.toggle("turned", turned);
+    swap(card, !word ? el("span", { text: "You know all of these words." }) : meaning ? el("span", { text: word.text }) : el("b", { text: word.name }), word ? el("small", { text: turned ? "click to turn it back" : "click to turn the card" }) : null);
+    swap(row, word ? [button("Next card", next, true), button("I know this word", function () { saved.cards[word.id] = day(); save(); next(); }), button(meaningFirst ? "Show the word first" : "Show the meaning first", function () { meaningFirst = !meaningFirst; turned = false; paint(); })] : null,
+      pool.length > left().length ? button("Start over with these words", function () { pool.forEach(function (g) { delete saved.cards[g.id]; }); save(); next(); }) : null);
+    note.textContent = (pool.length - left().length) + " of " + pool.length + " known";
+  }
+  var node = el("div", { class: "flash" }, card, row, note);
+  // The buttons are drawn again after each press. The keyboard stays on the one in the same place.
+  var pressed = -1;
+  row.addEventListener("click", function (e) { pressed = Array.prototype.indexOf.call(row.children, e.target.closest("button")); }, true);
+  row.addEventListener("click", function () { if (pressed >= 0) (row.children[pressed] || card).focus({ preventScroll: true }); });
+  node.deal = function (words) { pool = words; if (!word || pool.indexOf(word) < 0 || saved.cards[word.id]) next(); else paint(); };
+  return node;
 }
 function network() {
   var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), cols = [3, 5, 4, 2], at = cols.map(function (n, i) { return Array.apply(null, Array(n)).map(function (x, k) { return [30 + i * 75, 100 + (k - (n - 1) / 2) * 38]; }); }), r = makeRandom(5);
@@ -330,95 +288,118 @@ function network() {
 }
 
 // ---- search -----------------------------------------------------------------
-var searchBox = el("input", { type: "search", placeholder: "Search", "aria-label": "Search lessons and words", autocomplete: "off" }), results = el("div", { class: "results", hidden: true });
 var index = null;
 function buildIndex() {
   index = [];
   LESSONS.forEach(function (l) { var plain = document.createElement("div"); plain.innerHTML = l.sections.map(function (s) { return (s.h || "") + " " + (s.html || s.text || ""); }).join(" "); index.push({ href: "#/lesson/" + l.n, kind: "Lesson " + l.n, name: l.title, text: (l.summary + " " + plain.textContent).toLowerCase() }); if (l.exercise) index.push({ href: "#/exercise/" + l.n, kind: "Exercise", name: EXERCISES[l.exercise].title, text: EXERCISES[l.exercise].intro.toLowerCase() }); (allSteps(l.n) || []).forEach(function (s, i) { index.push({ href: "#/lesson/" + l.n + "/lab/" + (i + 1), kind: "Lab, lesson " + l.n, name: s.title, text: typeof s.text === "string" ? s.text.toLowerCase() : "" }); }); });
   Object.keys(networks).forEach(function (k) { index.push({ href: "#/lab/" + networks[k].slug, kind: "Lab", name: networks[k].tab, text: (networks[k].title + " " + networks[k].intro).toLowerCase() }); });
   GLOSSARY.forEach(function (g) { index.push({ href: "#/glossary/" + g.id, kind: "Word", name: g.name, text: (g.forms.join(" ") + " " + g.text).toLowerCase() }); });
-  [["#/learn", "Learn", "lessons path course stages"], ["#/lab", "Lab", "train networks explore psneuron"], ["#/map", "Mind map", "overview keywords ideas"], ["#/mixed", "Mixed quiz", "questions test"], ["#/glossary", "Glossary", "words terms"], ["#/about", "About", "reset progress data credits psneuron"], ["#/talk", "Follow the talk", "karpathy tesla video times"], ["#/quiz", "Quiz", "questions practice exercises challenges"], ["#/cards", "Word cards", "flashcards"], ["#/review", "Missed questions", "review"]].forEach(function (p) { index.push({ href: p[0], kind: "Page", name: p[1], text: p[2] }); });
+  [["#/home/path", "Study path", "lessons course stages learn"], ["#/lab", "Lab", "train networks explore psneuron"], ["#/map", "Mind map", "overview keywords ideas"], ["#/glossary", "Glossary", "words terms"], ["#/about", "About and settings", "reset progress data credits psneuron theme"], ["#/history", "Quiz history", "results scores attempts"], ["#/talk", "Follow the talk", "karpathy tesla video times"], ["#/quiz", "Quiz", "questions practice mixed test"], ["#/glossary/cards", "Flashcards", "word cards"], ["#/missed", "Missed questions", "review"]].forEach(function (p) { index.push({ href: p[0], kind: "Page", name: p[1], text: p[2] }); });
 }
-function hideSearch() { results.hidden = true; }
-searchBox.addEventListener("input", function () {
-  if (!index) buildIndex();
-  var q = searchBox.value.trim().toLowerCase(); if (!q) return hideSearch();
-  var hits = index.map(function (x) { var n = x.name.toLowerCase(); return [x, n === q ? 4 : n.indexOf(q) === 0 ? 3 : n.indexOf(q) > 0 ? 2 : x.text.indexOf(q) >= 0 ? 1 : 0]; }).filter(function (h) { return h[1]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 9);
-  swap(results, hits.length ? hits.map(function (h) { return el("a", { href: h[0].href, onclick: function () { searchBox.value = ""; hideSearch(); } }, el("span", { class: "num", text: h[0].kind }), h[0].name); }) : el("p", { text: "Nothing found." })); results.hidden = false;
-});
-searchBox.addEventListener("keydown", function (e) { var first = results.querySelector("a"); if (first && !results.hidden && (e.key === "Enter" || e.key === "ArrowDown")) { e.preventDefault(); if (e.key === "Enter") first.click(); else first.focus(); } });
-results.addEventListener("keydown", function (e) { var a = document.activeElement, n = e.key === "ArrowDown" ? a.nextElementSibling : e.key === "ArrowUp" ? a.previousElementSibling || searchBox : null; if (n) { e.preventDefault(); n.focus(); } });
+// There are two boxes, as the menu can be hidden: one at the head of the menu and one in the top bar.
+function searcher(label, placeholder, key) {
+  var input = el("input", { type: "search", placeholder: placeholder, "aria-label": label, autocomplete: "off" }), results = el("div", { class: "results", hidden: true });
+  var box = el("div", { class: "search" }, input, key ? el("kbd", { "aria-hidden": "true", text: key }) : null, results);
+  input.addEventListener("input", function () {
+    if (!index) buildIndex();
+    var q = input.value.trim().toLowerCase(); if (!q) return hideSearch();
+    var hits = index.map(function (x) { var n = x.name.toLowerCase(); return [x, n === q ? 4 : n.indexOf(q) === 0 ? 3 : n.indexOf(q) > 0 ? 2 : x.text.indexOf(q) >= 0 ? 1 : 0]; }).filter(function (h) { return h[1]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 9);
+    swap(results, hits.length ? hits.map(function (h) { return el("a", { href: h[0].href, onclick: function () { input.value = ""; hideSearch(); } }, el("span", { class: "num", text: h[0].kind }), h[0].name); }) : el("p", { text: "Nothing found." })); results.hidden = false;
+  });
+  input.addEventListener("keydown", function (e) { var first = results.querySelector("a"); if (first && !results.hidden && (e.key === "Enter" || e.key === "ArrowDown")) { e.preventDefault(); if (e.key === "Enter") first.click(); else first.focus(); } });
+  results.addEventListener("keydown", function (e) { var a = document.activeElement, n = e.key === "ArrowDown" ? a.nextElementSibling : e.key === "ArrowUp" ? a.previousElementSibling || input : null; if (n) { e.preventDefault(); n.focus(); } });
+  box.input = input; return box;
+}
+function hideSearch() { Array.prototype.forEach.call(document.querySelectorAll(".results"), function (r) { r.hidden = true; }); }
+var topSearch = searcher("Search lessons and words", "Search", "/"), sideSearch = searcher("Search lessons and words from the menu", "Search topics");
 document.addEventListener("click", function (e) { if (!e.target.closest(".search")) hideSearch(); });
 
 // ---- the frame --------------------------------------------------------------
-var side = el("nav", { class: "side-nav", "aria-label": "Pages" });
+var side = el("nav", { class: "side-nav", "aria-label": "Pages" }), foot = el("nav", { class: "side-foot", "aria-label": "More pages" });
 // The groups of the menu fold. A group opens by itself while a page inside it is on screen. One that the reader opens
 // stays open, and one that they fold stays folded until they go to another page.
 var folds = {};
 function menu() {
-  var here = location.hash || "#/home", keep = side.scrollTop, focus = document.activeElement && side.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  var here = location.hash || "#/home", keep = side.scrollTop, focus = document.activeElement && (side.contains(document.activeElement) || foot.contains(document.activeElement)) ? document.activeElement.dataset.key : null;
   var part = here.replace(/^#\//, "").split("/"), due = missed(true).length, tick = function () { return el("span", { class: "tick on" }, el("span", { class: "sr", text: "read" })); };
   var lesson = part[0] === "lesson" || part[0] === "exercise" ? LESSONS[part[1] - 1] : null;
   function isOn(href) { return href !== "#/lab" && (here === href || here.indexOf(href + "/") === 0) || part[0] === "exercise" && href === "#/lesson/" + part[1]; }
-  function item(href, extra, text, cls, onclick) { return el("a", { href: href, class: "side-item " + (cls || ""), "data-key": href, "aria-current": isOn(href) ? "page" : null, onclick: onclick }, el("span", { text: text }), extra); }
+  function item(href, extra, text, cls, onclick, on) { return el("a", { href: href, class: "side-item " + (cls || ""), "data-key": href + "|" + text, "aria-current": (on === undefined ? isOn(href) : on) ? "page" : null, onclick: onclick }, el("span", { text: text }), extra); }
   function open(id, holds) { return folds[id] === true || (holds && folds[id] !== here); }
   function flip(id, holds) { if (open(id, holds)) folds[id] = here; else folds[id] = true; menu(); }
   function chevron(id, holds, label) { var on = open(id, holds); return el("button", { type: "button", class: "side-fold", "data-key": id, "aria-expanded": String(on), "aria-label": label, title: (on ? "Fold " : "Unfold ") + label.toLowerCase(), onclick: function () { flip(id, holds); } }, el("i", { class: "chev", "aria-hidden": "true" })); }
   // The name of a group opens its page. On that page it folds and unfolds the list.
-  function head(id, href, text, label, holds, extra) {
-    return el("div", { class: "side-head" + (holds && !open(id, holds) ? " has-here" : "") }, chevron(id, holds, label), item(href, extra, text, "", function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; if (here === href || inLab && href === "#/lab") { e.preventDefault(); e.stopPropagation(); flip(id, holds); } else folds[id] = true; }));
+  function head(id, href, text, label, holds, extra, on) {
+    return el("div", { class: "side-head" + (holds && !open(id, holds) ? " has-here" : "") }, chevron(id, holds, label), item(href, extra, text, "", function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; if (here === href || inLab && href === "#/lab") { e.preventDefault(); e.stopPropagation(); flip(id, holds); } else folds[id] = true; }, on));
   }
+  // On the page where a quiz is chosen these change the choice in place.
+  function quizItem(mode, text) { return item(setupAddress(mode), null, text, "sub", function (e) { if (!onSetup() || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); closeDrawer(); switchSetup(mode); }, kind === mode); }
   function group(id, num, text, holds, items) {
     var on = open(id, holds);
     return [el("button", { type: "button", class: "side-stage" + (holds ? " has-here" : ""), "data-key": id, "aria-expanded": String(on), onclick: function () { flip(id, holds); } }, el("i", { class: "chev", "aria-hidden": "true" }), num ? el("span", { class: "side-num", "aria-hidden": "true", text: num }) : null, el("span", { text: text })), on ? el("div", { class: "side-items" }, items()) : null];
   }
-  var inLearn = part[0] === "learn" || !!lesson, inLab = part[0] === "lab", inQuiz = ["quiz", "mixed", "review", "cards"].indexOf(part[0]) >= 0;
+  var inMap = part[0] === "map" || part[0] === "glossary" || !!lesson, inLab = part[0] === "lab", kind = quizKind(part), inQuiz = part[0] === "quiz" || part[0] === "missed";
   swap(side, item("#/home", null, "Home", "plain"),
-    head("learn", "#/learn", "Learn", "Lessons", inLearn),
-    open("learn", inLearn) ? el("div", { class: "side-group" }, HUB.stages.map(function (s, i) { return group("stage" + i, String(i + 1), s.title, !!lesson && lesson.stage === i, function () { return LESSONS.filter(function (l) { return l.stage === i; }).map(function (l) { return item("#/lesson/" + l.n, saved.read[l.n] ? tick() : null, l.n + ". " + l.title, "sub"); }); }); })) : null,
+    head("map", "#/map", "Mind map", "Lessons", inMap),
+    open("map", inMap) ? el("div", { class: "side-group" }, HUB.stages.map(function (s, i) { return group("stage" + i, String(i + 1), s.title, !!lesson && lesson.stage === i, function () { return LESSONS.filter(function (l) { return l.stage === i; }).map(function (l) { return item("#/lesson/" + l.n, saved.read[l.n] ? tick() : null, l.n + ". " + l.title, "sub"); }); }); }), item("#/glossary", null, "Glossary", "sub")) : null,
     head("lab", "#/lab", "Lab", "Networks", inLab),
     open("lab", inLab) ? el("div", { class: "side-group" }, Object.keys(networks).map(function (k) { return item("#/lab/" + networks[k].slug, null, networks[k].tab, "sub"); })) : null,
-    head("quiz", "#/quiz", "Quiz", "Quiz pages", inQuiz, due && !open("quiz", inQuiz) ? el("span", { class: "badge", title: "Questions to review", text: String(due) }) : null),
-    open("quiz", inQuiz) ? el("div", { class: "side-group" }, item("#/mixed", null, "Mixed quiz", "sub"), item("#/review", due ? el("span", { class: "badge", text: String(due) }) : null, "Missed questions", "sub"), item("#/cards", null, "Word cards", "sub")) : null,
-    item("#/glossary", null, "Glossary", "plain"), item("#/map", null, "Mind map", "plain"), item("#/talk", null, "Follow the talk", "plain"), item("#/about", null, "About", "plain"));
+    head("quiz", "#/quiz", "Quiz", "Quiz pages", inQuiz, due && !open("quiz", inQuiz) ? el("span", { class: "badge", title: "Questions to review", text: String(due) }) : null, false),
+    open("quiz", inQuiz) ? el("div", { class: "side-group" }, quizItem("mixed", "Mixed quiz"), quizItem("lesson", "Quiz one lesson"), quizItem("missed", "Quiz missed only"), item("#/missed", due ? el("span", { class: "badge", title: "Questions to review", text: String(due) }) : null, "Missed questions", "sub")) : null);
+  swap(foot, item("#/talk", null, "Follow the talk", "plain"), item("#/about", null, "About and settings", "plain", null, part[0] === "about" || part[0] === "history"));
   side.scrollTop = keep;
-  if (focus) { var f = Array.prototype.filter.call(side.querySelectorAll("[data-key]"), function (n) { return n.dataset.key === focus; })[0]; if (f) f.focus({ preventScroll: true }); }
+  if (focus) { var f = Array.prototype.filter.call(document.querySelectorAll(".side [data-key]"), function (n) { return n.dataset.key === focus; })[0]; if (f) f.focus({ preventScroll: true }); }
 }
 function theme() { return saved.theme || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); }
 function paintTheme() { document.documentElement.dataset.theme = theme(); swap(themeButton, theme() === "dark" ? "Light" : "Dark", el("span", { class: "wide-only", text: " theme" })); paintLab(theme()); repaint(); }
 function repaint() { Array.prototype.forEach.call(document.querySelectorAll("canvas.drawing"), function (c) { if (c.paint) c.paint(); }); }
 var themeButton = button("", function () { saved.theme = theme() === "dark" ? "light" : "dark"; save(); paintTheme(); });
 // Every step of a visit has a number in the browser's history. With it, Back and Forward return to the spot the reader left:
-// how far the page was scrolled, which answers were open, and the quiz they were in the middle of.
-var trail = { places: {}, last: 0 }, step = -1, quizzes = {};
+// how far the page was scrolled, which answers were open, the quiz they were in the middle of (runs) and the filters of the glossary (words).
+var trail = { places: {}, last: 0 }, step = -1, shownAt = "";
 try { trail = JSON.parse(sessionStorage.getItem(STORE + "-trail")) || trail; } catch (e) { /* storage is off */ }
+trail.runs = trail.runs || {}; trail.words = trail.words || {};
 function keepPlace() {
   if (step < 0) return;
   var box = main.querySelector(".lab-box");
   trail.places[step] = { y: main.scrollTop, lab: box && box.place.lesson ? box.offsetHeight : 0, open: Array.prototype.map.call(main.querySelectorAll("details"), function (d) { return d.open ? 1 : 0; }) };
   try { sessionStorage.setItem(STORE + "-trail", JSON.stringify(trail)); } catch (e) { /* storage is off */ }
 }
+// Where the reader is, for the top bar: the group in gray, then the page.
+function setCrumbs(page) {
+  var p = location.hash.replace(/^#\//, "").split("/"), l = p[0] === "lesson" ? LESSONS[p[1] - 1] : null, lead = "", here = page[0];
+  if (here !== "Not found") {
+    if (l) { lead = "Stage " + (l.stage + 1) + " · " + HUB.stages[l.stage].title; here = l.n + " · " + l.title; }
+    else if (p[0] === "exercise") { lead = "Exercise"; here = here.replace("Exercise: ", ""); }
+    else if (p[0] === "lab") { lead = "Lab"; here = here.replace("Lab: ", ""); }
+    else if (p[0] === "glossary") lead = "Lessons";
+    else if (p[0] === "missed" || p[1] === "run") lead = "Quiz";
+    else if (p[0] === "history" && p[1]) lead = "About and settings";
+  }
+  swap(crumbs, lead ? [el("span", { class: "lead-in", text: lead }), el("i", { "aria-hidden": "true", text: "/" })] : null, el("b", { text: here }));
+}
 function route() {
-  closeCard(); hideSearch(); closeDrawer();
+  closeCard(); hideSearch(); closeDrawer(); closeOverlay(); repaintSetup = null;
   keepPlace();
   closers.forEach(function (f) { f(); }); closers = []; unmountLab();
+  // Addresses from before the pages had their present names.
+  var moved = [[/^#\/learn$/, "#/home/path"], [/^#\/mixed$/, "#/quiz"], [/^#\/review$/, "#/missed"], [/^#\/cards$/, "#/glossary/cards"], [/^#\/lesson\/(\d+)\/quiz$/, "#/quiz/lesson/$1"], [/^#\/quiz\/lesson\/?$/, "#/quiz/lesson/" + setup.lesson]].filter(function (m) { return m[0].test(location.hash); })[0];
+  if (moved) try { history.replaceState(history.state, "", location.hash.replace(moved[0], moved[1])); } catch (e) { /* handled as a missing page */ }
   // The Lab opens with the network that was used last.
   if (/^#\/lab\/?$/.test(location.hash)) try { history.replaceState(history.state, "", "#/lab/" + (networkNamed(saved.at.lab) ? saved.at.lab : "one-neuron")); } catch (e) { /* handled as a missing page */ }
   var here = location.hash || "#/home", state = history.state, known = state && typeof state.step === "number";
   if (known) step = state.step;
   else {
     step = step < 0 ? 0 : step + 1; trail.last = step;
-    for (var k in trail.places) if (+k >= step) delete trail.places[k];
-    for (var q in quizzes) if (+q >= step) delete quizzes[q];
+    [trail.places, trail.runs, trail.words].forEach(function (kept) { for (var k in kept) if (+k >= step) delete kept[k]; });
     try { history.replaceState({ step: step }, ""); } catch (e) { /* Back then starts at the top */ }
   }
   var place = known && trail.places[step], p = here.replace(/^#\//, "").split("/"), name = Object.prototype.hasOwnProperty.call(PAGES, p[0]) ? p[0] : "missing";
   if (place) main.dataset.kept = "1"; else delete main.dataset.kept;
-  var isQuiz = name === "mixed" || name === "review" || p[2] === "quiz", page = known && isQuiz && quizzes[step] || PAGES[name](p[1], p[2], p[3]);
-  if (isQuiz) { if (!page.node) page.node = el("div", { class: "page" }, page[1]); quizzes[step] = page; }
+  var page = PAGES[name](p[1], p[2], p[3]);
   for (var f in folds) if (folds[f] !== true && folds[f] !== here) delete folds[f];
-  document.title = p[0] === "home" ? HUB.name : page[0] + " · " + HUB.name; crumbs.textContent = page[0];
-  swap(main, page.node || el("div", { class: "page " + (page[2] || "") }, page[1])); menu();
+  document.title = p[0] === "home" ? HUB.name : page[0] + " · " + HUB.name; setCrumbs(page); shownAt = location.hash;
+  swap(main, el("div", { class: "page " + (page[2] || "") }, page[1])); menu();
   var box = main.querySelector(".lab-box");
   if (box) {
     if (place) { box.place.step = null; if (place.lab) box.style.minHeight = place.lab + "px"; }
@@ -435,6 +416,8 @@ function route() {
   var on = side.querySelector("[aria-current]"); if (on) on.scrollIntoView({ block: "nearest" });
 }
 window.addEventListener("hashchange", route);
+// Two quizzes in a row have the same address, so the browser reports only a step of the history.
+window.addEventListener("popstate", function (e) { if (shownAt === location.hash && e.state && typeof e.state.step === "number" && e.state.step !== step) route(); });
 window.addEventListener("pagehide", keepPlace);
 document.addEventListener("click", function (e) { if (clicked(e).closest("a")) keepPlace(); }, true);
 function travel(href) { if (href !== location.hash) location.hash = href; }   // go to a page from code
@@ -467,9 +450,10 @@ function closeDrawer() { document.body.classList.remove("menu"); paintMenu(); }
 isDrawer.addEventListener("change", closeDrawer);
 window.addEventListener("resize", function () { closeCard(); repaint(); });
 
+themeButton.classList.add("plain");
 main = el("main", { class: "view", tabindex: "-1" }); crumbs = el("span", { class: "crumbs" });
 swap(app, el("a", { class: "skip", href: "#", onclick: function (e) { e.preventDefault(); main.focus(); }, text: "Skip to the page" }), el("div", { class: "shade", onclick: closeDrawer }),
-  el("aside", { class: "side" }, hideButton, el("a", { class: "brand", href: "#/home" }, el("img", { src: "assets/icon.svg", alt: "", width: 34, height: 34 }), el("span", null, el("b", { text: HUB.name }), el("small", { text: HUB.tagline }))), side),
-  el("div", { class: "content" }, el("header", { class: "top" }, menuButton, backButton, forwardButton, crumbs, el("div", { class: "search" }, searchBox, results), themeButton), main, topButton));
+  el("aside", { class: "side" }, hideButton, el("a", { class: "brand", href: "#/home" }, el("img", { src: "assets/icon.svg", alt: "", width: 30, height: 30 }), el("span", null, el("b", { text: HUB.name }), el("small", { text: HUB.tagline }))), sideSearch, side, foot),
+  el("div", { class: "content" }, el("header", { class: "top" }, menuButton, backButton, forwardButton, crumbs, topSearch, themeButton, link("#/about", "About", "btn plain about-link")), main, topButton));
 main.addEventListener("scroll", showTopButton);
 paintTheme(); route();
