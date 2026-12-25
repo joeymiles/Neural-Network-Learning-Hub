@@ -2,6 +2,8 @@
 
 **[Open the course](https://joeymiles.github.io/Neural-Network-Learning-Hub/)**
 
+[![Neural Network Learning Hub home page: the menu, a drawing of a small network, and progress tiles for lessons and challenges](docs/screenshot.png)](https://joeymiles.github.io/Neural-Network-Learning-Hub/)
+
 A free course on neural networks for people who are new to them. It starts with a single neuron and ends with a car that draws its own map of the road from eight cameras. The networks are on the same page as the lessons: you read a short part, then you train the real thing.
 
 Every lesson works the same way: take the simplest version, see where it breaks, and add the one idea that fixes it.
