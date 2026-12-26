@@ -7,7 +7,10 @@
 html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; }
 body { overflow:hidden; } #app { display:flex; height:100vh; height:100dvh; }
 /* Only a slow connection gets to see this. */
-.loading { padding:40px; animation:appear 0s 2s both; } @keyframes appear { from { visibility:hidden; } }
+.loading { display:block; position:absolute; padding:40px; animation:appear 0s 2s both, vanish 0s 10s forwards; }
+@keyframes appear { from { visibility:hidden; } } @keyframes vanish { to { visibility:hidden; } }
+/* Without this stylesheet the note shows at once. With it, only if the scripts don't start. */
+.stuck { animation:appear 0s 10s both; } .stuck a { text-decoration:underline; }
 a { color:var(--accent); } h1, h2, h3, h4 { line-height:1.25; margin:0; } h1 { font-size:28px; font-weight:650; } h2 { font-size:20px; font-weight:620; } h3 { font-size:17px; font-weight:620; } h4 { font-size:16px; }
 p { margin:0 0 12px; } p:last-child { margin-bottom:0; }
 button, input, textarea, select { font:inherit; color:inherit; }
