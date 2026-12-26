@@ -85,17 +85,18 @@ function sorter(list, rows, swapRows, focus, locked) {
 }
 
 // ---- exercises and the Lab --------------------------------------------------
-// A lesson can have an exercise, steps in the Lab, or both. Every challenge of either counts.
+// A lesson can have exercises, steps in the Lab, or both. Every challenge of either counts.
+function exercisesOf(l) { return l.sections.filter(function (s) { return s.kind === "exercise"; }).map(function (s) { return s.use || l.exercise; }); }
 function goalsOf(l) {
-  return (l.exercise ? EXERCISES[l.exercise].goals.map(function (g) { return g[0]; }) : []).concat((allSteps(l.n) || []).filter(function (s) { return s.task; }).map(function (s) { return "step." + s.id; }));
+  return exercisesOf(l).reduce(function (all, name) { return all.concat(EXERCISES[name].goals.map(function (g) { return g[0]; })); }, []).concat((allSteps(l.n) || []).filter(function (s) { return s.task; }).map(function (s) { return "step." + s.id; }));
 }
 function goalKey(l, id) { return l.n + "." + id; }
 function goalsDone(l) { return goalsOf(l).filter(function (id) { return saved.goals[goalKey(l, id)]; }).length; }
 function finished(l) { return goalsDone(l) === goalsOf(l).length; }
 function reached(key) { if (saved.goals[key]) return false; saved.goals[key] = day(); save(); menu(); return true; }
 
-function exerciseBox(l) {
-  var task = EXERCISES[l.exercise], list = el("ul", { class: "goals" }), box = el("div", { class: "ex-body" });
+function exerciseBox(l, name) {
+  var task = EXERCISES[name], list = el("ul", { class: "goals" }), box = el("div", { class: "ex-body" });
   function paint() { swap(list, task.goals.map(function (g) { var ok = saved.goals[goalKey(l, g[0])]; return el("li", { class: ok ? "ok" : "" }, el("span", { class: "tick", "aria-hidden": "true" }), el("span", { text: g[1] }), ok ? el("span", { class: "sr", text: " (done)" }) : null); })); }
   paint();
   var node = el("section", { class: "exercise" }, el("div", { class: "ex-head" }, el("span", { class: "tag ex-tag", text: "Exercise" }), el("h2", { text: task.title })), el("p", { text: task.intro }), el("div", { class: "goal-box" }, el("b", { text: "Try to do this" }), list), box, task.toy ? el("p", { class: "toy", text: task.toy }) : null);
@@ -129,7 +130,7 @@ function exploreHere() { lab.keep = true; keepPlace(); travel("#/lab/" + network
 function leaveCompareAddress() { try { history.replaceState(history.state, "", location.hash.replace(/\/compare$/, "")); } catch (e) { /* the address keeps its ending */ } }
 
 // ---- pages ------------------------------------------------------------------
-var KINDS = { start: "The simplest version", wall: "The wall", fix: "The fix", more: "Good to know" };
+var KINDS = { start: "The simplest version", wall: "The wall", fix: "The fix", more: "Good to know", deep: "Going further" };
 var PAGES = {
   // The mind map comes first, then practice, then the lessons in order. #/home/path goes straight to the lessons.
   home: function (part) {
@@ -138,20 +139,20 @@ var PAGES = {
     var deck = missed(false).length, due = missed(true).length, taken = saved.tries.length;
     function tile(label, figure, detail, go) { return el("div", { class: "home-card" }, el("span", { class: "tile-label", text: label }), el("b", { class: typeof figure === "number" ? "tile-num" : "tile-head", text: String(figure) }), el("span", { class: "tile-detail", text: detail }), el("div", { class: "tile-go" }, go)); }
     if (part === "path") setTimeout(function () { var at = document.getElementById("study-path"); if (at && !main.dataset.kept) main.scrollTop += at.getBoundingClientRect().top - main.getBoundingClientRect().top - 16; }, 0);
-    return ["Home", [el("h1", { text: HUB.name }), el("p", { class: "summary", text: LESSONS.length + " lessons from a single neuron to a car that draws its own map of the road from eight cameras, with real networks to train on the page. No math background needed." }),
+    return ["Home", [el("h1", { text: HUB.name }), el("p", { class: "summary", text: LESSONS.length + " lessons from a single neuron, by way of a car that maps the road from eight cameras, to the language models behind today's chatbots. With real networks to train on the page. No math background needed." }),
       el("div", { class: "sections" }, el("a", { class: "home-hero", href: "#/map" }, network(), el("span", null, el("b", { text: "Start here: the mind map →" }), el("span", { text: "The whole course in one picture. Click a branch to zoom in, then open its lesson." }))),
         section("Your practice", el("div", { class: "home-cards three" },
           tile("Questions in the bank", QUIZ.length, (taken === 1 ? "1 quiz" : taken + " quizzes") + " taken · " + Object.keys(saved.seen).length + " answered at least once", link("#/quiz", "Start a quiz", "btn main")),
           tile("Missed questions", deck, !deck ? "Questions you miss land here" : due ? due + " due today" : "None due today, next on " + dateText(nextDue()), link("#/missed", "Review missed", "btn")),
           tile("Questions mastered", saved.mastered || 0, "Three right answers, 1, 3 and 7 days apart", link("#/history", "Quiz history", "btn")))),
-        section("Study path: five stages", el("p", { text: "Go through the stages in order. Every lesson takes the simplest version, shows where it breaks, and adds the one idea that fixes it. The number beside a lesson is how many of its challenges you have done." }),
+        section("Study path: " + ["one", "two", "three", "four", "five", "six", "seven"][HUB.stages.length - 1] + " stages", el("p", { text: "Go through the stages in order. Every lesson takes the simplest version, shows where it breaks, and adds the one idea that fixes it. The number beside a lesson is how many of its challenges you have done." }),
           el("div", { class: "row" }, next ? link("#/lesson/" + next.n, (read ? "Continue: " : "Start: ") + next.title, "btn main") : link("#/quiz", "All lessons read. Take a quiz", "btn main"), el("span", { class: "note", text: read + " of " + LESSONS.length + " lessons read" })),
           el("div", { class: "home-cards path" }, HUB.stages.map(function (s, i) {
             return el("div", { class: "home-card" }, el("div", null, el("span", { class: "path-over", text: "Stage " + (i + 1) }), el("h3", { text: s.title })), el("p", { text: s.ask + " " + s.text }),
               el("div", { class: "path-links" }, LESSONS.filter(function (l) { return l.stage === i; }).map(function (l) {
                 var goals = goalsOf(l).length; return el("a", { href: "#/lesson/" + l.n }, el("span", { class: "path-num", text: String(l.n) }), el("span", { text: l.title }), saved.read[l.n] ? el("span", { class: "tick on" }, el("span", { class: "sr", text: "read" })) : null, el("span", { class: "pill", title: "Challenges done", text: goalsDone(l) + "/" + goals }));
               })));
-          }), el("div", { class: "home-card" }, el("div", null, el("span", { class: "path-over", text: "After stage 5" }), el("h3", { text: "Review" })), el("p", { text: "Explain each branch of the mind map out loud, then take a mixed quiz and clear your missed questions." }),
+          }), el("div", { class: "home-card" }, el("div", null, el("span", { class: "path-over", text: "After stage " + HUB.stages.length }), el("h3", { text: "Review" })), el("p", { text: "Explain each branch of the mind map out loud, then take a mixed quiz and clear your missed questions." }),
             el("div", { class: "path-links" }, [["#/map", "Mind map"], ["#/quiz", "Mixed quiz"], ["#/missed", "Missed questions"]].map(function (a) { return link(a[0], a[1]); })))) ).also(function (n) { n.id = "study-path"; }),
         section("Beyond the lessons", el("div", { class: "home-cards four" },
           tile("Lab", Object.keys(networks).length + " networks to train", "Real networks that train in your browser. A coach explains what happens.", link("#/lab", "Open the Lab", "btn")),
@@ -173,7 +174,7 @@ var PAGES = {
     return ["Lesson " + l.n + ": " + l.title, [el("div", { class: "lesson-bar" }, el("span", { text: "Lesson " + l.n + " of " + LESSONS.length + " · about " + l.minutes + " minutes" }), el("div", { class: "row" }, link("#/map/" + l.n, "See it on the mind map", "btn"), link("#/quiz/lesson/" + l.n, "Quiz on lesson " + l.n, "btn main"))), el("article", { class: "lesson" },
       el("h1", { text: l.title }), mark(el("p", { class: "lead", text: l.summary }), l.n),
       el("div", { class: "goal-box" }, el("b", { text: "After this you can" }), el("ul", null, l.goals.map(function (g) { return el("li", { text: g }); }))),
-      l.sections.map(function (s, i) { return s.kind === "exercise" || s.kind === "lab" ? (s.kind === "lab" ? labSection(l, s, atStep) : exerciseBox(l)).also(function (n) { n.dataset.part = i + 1; }) : el("section", { class: "step " + s.kind, "data-part": i + 1 }, el("span", { class: "tag", text: KINDS[s.kind] }), el("h2", { text: s.h }), mark(el("div", { html: s.html }), l.n)); }),
+      l.sections.map(function (s, i) { return s.kind === "exercise" || s.kind === "lab" ? (s.kind === "lab" ? labSection(l, s, atStep) : exerciseBox(l, s.use || l.exercise)).also(function (n) { n.dataset.part = i + 1; }) : el("section", { class: "step " + s.kind, "data-part": i + 1 }, el("span", { class: "tag", text: KINDS[s.kind] }), el("h2", { text: s.h }), mark(el("div", { html: s.html }), l.n)); }),
       talk,
       el("section", null, el("h2", { text: "Check yourself" }), el("p", null, QUIZ.filter(function (q) { return lessonOf(q) === l.n; }).length + " short questions. Each answer is explained."), el("div", { class: "row" }, link("#/quiz/lesson/" + l.n, saved.best[l.n] !== undefined ? "Take the quiz again (best: " + percent(saved.best[l.n]) + ")" : "Take the quiz", "btn main"))),
       el("section", null, el("h2", { text: "Think it through" }), el("p", { text: "Write a line or two before you open the answer. Most of these have more than one good answer. Your notes stay in this browser." }), l.discuss.map(function (d, i) { return discuss(l, d, i); })),
@@ -209,7 +210,8 @@ var PAGES = {
   },
   quiz: function (kind, n) { return kind === "run" ? quizRun() : kind === undefined || kind === "missed" || kind === "lesson" ? quizSetup(kind, n) : PAGES.missing(); },
   missed: missedPage,
-  exercise: function (id) { var l = LESSONS[id - 1]; return l && l.exercise ? ["Exercise: " + EXERCISES[l.exercise].title, [el("p", { class: "back" }, link("#/lesson/" + l.n, "Read the lesson: " + l.title)), exerciseBox(l)]] : PAGES.missing(); },
+  // #/exercise/2 is the first exercise of lesson 2, and #/exercise/2/2 the second.
+  exercise: function (id, more) { var l = LESSONS[id - 1], name = l && exercisesOf(l)[(more || 1) - 1]; return name ? ["Exercise: " + EXERCISES[name].title, [el("p", { class: "back" }, link("#/lesson/" + l.n, "Read the lesson: " + l.title)), exerciseBox(l, name)]] : PAGES.missing(); },
   // The whole Lab with one of its networks. #/lab/xor/compare opens it with Compare settings.
   lab: function (slug, more) {
     var name = networkNamed(slug); if (!name || more !== undefined && more !== "compare") return PAGES.missing();
@@ -291,7 +293,7 @@ function network() {
 var index = null;
 function buildIndex() {
   index = [];
-  LESSONS.forEach(function (l) { var plain = document.createElement("div"); plain.innerHTML = l.sections.map(function (s) { return (s.h || "") + " " + (s.html || s.text || ""); }).join(" "); index.push({ href: "#/lesson/" + l.n, kind: "Lesson " + l.n, name: l.title, text: (l.summary + " " + plain.textContent).toLowerCase() }); if (l.exercise) index.push({ href: "#/exercise/" + l.n, kind: "Exercise", name: EXERCISES[l.exercise].title, text: EXERCISES[l.exercise].intro.toLowerCase() }); (allSteps(l.n) || []).forEach(function (s, i) { index.push({ href: "#/lesson/" + l.n + "/lab/" + (i + 1), kind: "Lab, lesson " + l.n, name: s.title, text: typeof s.text === "string" ? s.text.toLowerCase() : "" }); }); });
+  LESSONS.forEach(function (l) { var plain = document.createElement("div"); plain.innerHTML = l.sections.map(function (s) { return (s.h || "") + " " + (s.html || s.text || ""); }).join(" "); index.push({ href: "#/lesson/" + l.n, kind: "Lesson " + l.n, name: l.title, text: (l.summary + " " + plain.textContent).toLowerCase() }); exercisesOf(l).forEach(function (name, i) { index.push({ href: "#/exercise/" + l.n + (i ? "/" + (i + 1) : ""), kind: "Exercise", name: EXERCISES[name].title, text: EXERCISES[name].intro.toLowerCase() }); }); (allSteps(l.n) || []).forEach(function (s, i) { index.push({ href: "#/lesson/" + l.n + "/lab/" + (i + 1), kind: "Lab, lesson " + l.n, name: s.title, text: typeof s.text === "string" ? s.text.toLowerCase() : "" }); }); });
   Object.keys(networks).forEach(function (k) { index.push({ href: "#/lab/" + networks[k].slug, kind: "Lab", name: networks[k].tab, text: (networks[k].title + " " + networks[k].intro).toLowerCase() }); });
   GLOSSARY.forEach(function (g) { index.push({ href: "#/glossary/" + g.id, kind: "Word", name: g.name, text: (g.forms.join(" ") + " " + g.text).toLowerCase() }); });
   [["#/home/path", "Study path", "lessons course stages learn"], ["#/lab", "Lab", "train networks explore psneuron"], ["#/map", "Mind map", "overview keywords ideas"], ["#/glossary", "Glossary", "words terms"], ["#/about", "About and settings", "reset progress data credits psneuron theme"], ["#/history", "Quiz history", "results scores attempts"], ["#/talk", "Follow the talk", "karpathy tesla video times"], ["#/quiz", "Quiz", "questions practice mixed test"], ["#/glossary/cards", "Flashcards", "word cards"], ["#/missed", "Missed questions", "review"]].forEach(function (p) { index.push({ href: p[0], kind: "Page", name: p[1], text: p[2] }); });

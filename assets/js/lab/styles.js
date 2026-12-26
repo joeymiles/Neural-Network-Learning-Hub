@@ -7,7 +7,7 @@ const labStyles = `/* The Lab. It lives in a shadow root: these rules can't reac
 :host {
     --back: #141414; --surface: #1f1f1f; --surface2: #262626; --surface3: #303030; --line: #383838; --line-strong: #565656;
     --text: #f5f5f5; --text2: #ccc; --muted: #a0a0a0; --red: #d42020; --red-fill: #c81e1e; --red-hover: #a81616; --red-text: #ff5a50;
-    --blue: #6ea4e6; --blue-dot: #96c4fa; --amber: #f2b955; --green: #54c882; --for: #45201f; --against: #2e3b4e; --new: #4b4029;
+    --blue: #6ea4e6; --blue-dot: #96c4fa; --amber: #f2b955; --green: #54c882; --violet: #c0a2f5; --for: #45201f; --against: #2e3b4e; --new: #4b4029;
     --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     --mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Liberation Mono", monospace;
     display: block; color-scheme: dark; color: var(--text); font: 14px/1.45 var(--ui); text-align: left;
@@ -15,7 +15,7 @@ const labStyles = `/* The Lab. It lives in a shadow root: these rules can't reac
 :host([data-theme=light]) {
     --back: #fff; --surface: #f3f3f3; --surface2: #fff; --surface3: #e4e4e4; --line: #d9d9d9; --line-strong: #a6a6a6;
     --text: #111; --text2: #444; --muted: #666; --red-text: #b81414;
-    --blue: #2a6fd0; --blue-dot: #1a5fc7; --amber: #8a5200; --green: #18752f; --for: #fbe3e1; --against: #e1ebf9; --new: #f7ecd6;
+    --blue: #2a6fd0; --blue-dot: #1a5fc7; --amber: #8a5200; --green: #18752f; --violet: #6540b5; --for: #fbe3e1; --against: #e1ebf9; --new: #f7ecd6;
     color-scheme: light;
 }
 /* How the Lab is laid out depends on its own width, not on the window's. host.js knows the same limit. */

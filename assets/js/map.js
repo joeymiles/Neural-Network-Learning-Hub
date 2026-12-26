@@ -48,7 +48,7 @@ var MapView = (function () {
   function whole(W) {
     var lines = [], nodes = [], H, cx, cy;
     if (W >= 740) {                      // the numbers read clockwise from the top right
-      var right = [0, 1], left = [4, 3, 2], bw = Math.min(300, (W - 190) / 2);
+      var right = [0, 1, 2], left = [5, 4, 3], bw = Math.min(300, (W - 190) / 2);
       var sum = function (ids) { return ids.reduce(function (s, i) { return s + tallness(i); }, 0) + (ids.length - 1) * GAP; };
       var tall = Math.max(sum(right), sum(left)); H = tall + 24; cx = W / 2; cy = H / 2;
       [[right, W - bw - 4, false], [left, 4, true]].forEach(function (side) {
@@ -61,7 +61,7 @@ var MapView = (function () {
       HUB.stages.forEach(function (s, i) { lines.push(shape("path", { class: "map-limb", d: "M10," + (y - 6) + " Q10," + (y + 24) + " 30," + (y + 24) })); nodes.push([i, branch(i, 26, y, w, false)]); last = y; y += tallness(i) + GAP; });
       lines.push(shape("path", { class: "map-limb", d: "M" + cx + "," + cy + " C40," + cy + " 10," + (cy + 20) + " 10," + (cy + 70) + " V" + (last - 6) })); H = y - GAP + 10;
     }
-    return [H, lines, nodes.map(function (n) { return n[1]; }).reduce(function (a, b) { return a.concat(b); }, []), [shape("ellipse", { class: "map-center", cx: cx, cy: cy, rx: 82, ry: 42 }), shape("text", { x: cx, y: cy - 2, "text-anchor": "middle", class: "map-center-text", text: "Neural networks" }), shape("text", { x: cx, y: cy + 16, "text-anchor": "middle", class: "map-center-sub", text: "from a neuron to a car" })]];
+    return [H, lines, nodes.map(function (n) { return n[1]; }).reduce(function (a, b) { return a.concat(b); }, []), [shape("ellipse", { class: "map-center", cx: cx, cy: cy, rx: 82, ry: 42 }), shape("text", { x: cx, y: cy - 2, "text-anchor": "middle", class: "map-center-text", text: "Neural networks" }), shape("text", { x: cx, y: cy + 16, "text-anchor": "middle", class: "map-center-sub", text: "from neuron to chatbot" })]];
   }
 
   // ---- one stage, or one lesson with the meaning of each idea ----

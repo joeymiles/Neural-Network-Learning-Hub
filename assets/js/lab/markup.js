@@ -70,7 +70,7 @@ const labMarkup = `<div id="frame">
             <h2 class="kicker narrow">Settings</h2>
             <div class="slider"><label for="speed">Speed (epochs per second)</label><output id="speedValue" for="speed"></output><input type="range" id="speed" min="0" max="7" value="3"></div>
             <div class="slider" id="rateBox"><label for="rate">Learning rate</label><output id="rateValue" for="rate"></output><input type="range" id="rate" min="0" max="11" value="8"></div>
-            <div class="line"><label for="activation">Activation</label><select id="activation"><option>Sigmoid</option><option>tanh</option><option>ReLU</option></select></div>
+            <div class="line"><label for="activation">Activation</label><select id="activation"><option>Sigmoid</option><option>tanh</option><option>ReLU</option><option>Leaky ReLU</option><option>GELU</option></select></div>
             <div class="line"><span>Hidden layers (0 to 3)</span><button type="button" id="dropLayer" class="small">− layer</button><button type="button" id="addLayer" class="small">+ layer</button></div>
             <div id="layers"></div>
             <button type="button" id="compare">Compare settings</button>

@@ -1,4 +1,4 @@
-// The steps in the Lab that belong to lessons 1 to 5 and 16. Those of lessons 6 to 14 are in car.js.
+// The steps in the Lab that belong to lessons 1 to 5, 16 and 20. Those of lessons 6 to 14 are in car.js.
 //
 // A step has a title and text, and optionally
 //   setup  prepares the page, so a learner can also jump straight to this step
@@ -88,7 +88,7 @@ const labSteps = {
             task: 'Press Train until all four are right and the loss is low.', done: () => right() === 1 && lab.net.loss(lab.data) < 0.05, show: startTraining,
             after: 'Solved. If a run ever gets stuck, press Reset: it starts from new random weights, and some starts are luckier than others.' },
         { id: 'curve', title: 'Change the bend', setup: () => prepareNetwork('Dots', [8, 8], 0.1, 100), spot: 'activation', curve: true,
-            text: 'Each hidden neuron bends its total with its activation function. This network has to draw a loop around the red dots, and it can do that with any of the three curves from the table. They differ in how quickly they learn.',
+            text: 'Each hidden neuron bends its total with its activation function. This network has to draw a loop around the red dots, and it can do that with any of the curves from the table. They differ in how quickly they learn.',
             task: 'Pick another activation in the list and see the curve change.', done: () => lab.seen.activation, show: () => { setActivation('ReLU'); lab.seen.activation = true; updateEverything(); setNote('ReLU', activationNotes.ReLU); },
             after: 'The "What just happened" card says what that curve is good at.' },
         { id: 'compare', title: 'Test it instead of believing it', setup: () => prepareNetwork('Dots', [8, 8], 0.1, 100), spot: 'compare', compare: true,
@@ -152,7 +152,17 @@ const labSteps = {
             task: 'Press Train, stop after 60 epochs or so, then press Runaway process.', done: () => lab.fault === 'RunawayProcess' && lab.net.epoch >= 60, show: () => { if (lab.net.epoch < 60) { stopTraining(); lab.net.train(lab.data, 100, 3000); updateEverything(); } pressLessonButton('Runaway process'); },
             after: 'It repeats healthy readings well and fails at these. The failure is the signal: the amber lines show what it expected. Predicting a number, such as a price, works with the same recipe too.' },
         { id: 'not', title: 'When not to use a network',
-            text: 'If you can write the rule yourself, write the rule. A network needs many examples, can\'t say why it chose an answer, and can be badly wrong about things unlike its examples. It is also just one kind of machine learning. A decision tree asks a chain of yes or no questions, and nearest neighbors looks up the most similar past cases. For ordinary tables of numbers, those are often a better first try.' }
+            text: 'If you can write the rule yourself, write the rule. A network needs many examples, can\'t say why it chose an answer, and can be badly wrong about things unlike its examples. It is also just one kind of machine learning. A decision tree asks a chain of yes or no questions, and nearest neighbors looks up the most similar past cases. For ordinary tables of numbers, those are often a better first try. Lesson 17 lets you try them.' }
+    ],
+    20: [
+        { id: 'surprise', title: 'How unsure is it?', setup: () => { prepareNetwork('Words', [16], 0.05, 3); setWordLesson(3); resetNetwork(); lossView.forgetEarlier(); showPressed(); }, spot: 'train',
+            text: () => `This is the Next word network from lesson 16, looking back three words. Its loss is cross-entropy. It has not been trained yet, and its loss is about ${lab.net.loss(lab.data).toFixed(1)}. That is what you get when all ${lab.about.outputNames.length} words it knows get nearly the same share, so it might as well roll a die.`,
+            task: 'Press Train and wait for 20 epochs.', done: () => lab.net.epoch >= 20, show: startTraining,
+            after: () => { const loss = lab.net.loss(lab.test); return `On sentences it has never seen, the loss is now about ${loss.toFixed(1)}. That is as unsure as choosing between ${Math.round(Math.exp(loss))} equally likely words, and no longer between ${lab.about.outputNames.length}. Nobody wrote a label for this. The text was enough.`; } },
+        { id: 'long', title: 'Too much of the same text', setup: () => { if (lab.name !== 'Words' || lab.own || lab.lookBack !== 3) { prepareNetwork('Words', [16], 0.05, 3); setWordLesson(3); resetNetwork(); lossView.forgetEarlier(); showPressed(); } else stopTraining(); }, spot: 'train',
+            text: 'Its text has only about 100 sentences. Let it read them again and again. The loss in the graph is for its own sentences, and that keeps falling. But the Lab also checks sentences that it has never seen.',
+            task: 'Press Train and keep going until the loss on unseen sentences has clearly gone up again.', done: () => !!lab.bestUnseen && lab.net.epoch > lab.bestUnseen.epoch + 15 && lab.unseen > 1.06 * lab.bestUnseen.loss, show: startTraining,
+            after: () => `On unseen sentences the loss was lowest around epoch ${lab.bestUnseen.epoch}, at ${lab.bestUnseen.loss.toFixed(2)}. Now it is ${lab.unseen.toFixed(2)}. The network is learning its own sentences by heart. Large models face the same problem, and the main answer is far more text.` }
     ]
 };
 

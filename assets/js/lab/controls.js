@@ -61,9 +61,10 @@ class Guide {
     drawCurve(g) {
         const kind = this.curve, w = this.picture.width, h = this.picture.height;
         if (!kind) return;
-        const y = 22, high = h - 60, open = kind === 'ReLU' || kind === 'Linear', reach = 5;
-        const low = kind === 'Sigmoid' ? -0.15 : kind === 'ReLU' ? -0.7 : open ? -5 : -1.2, top = open ? 5 : 1.2;
-        const bend = { Sigmoid: x => 1 / (1 + Math.exp(-x)), tanh: Math.tanh, ReLU: x => Math.max(0, x), Linear: x => x }[kind];
+        const y = 22, high = h - 60, bent = /ReLU|GELU/.test(kind), open = bent || kind === 'Linear', reach = 5;
+        const low = kind === 'Sigmoid' ? -0.15 : bent ? -0.7 : open ? -5 : -1.2, top = open ? 5 : 1.2;
+        const bend = { Sigmoid: x => 1 / (1 + Math.exp(-x)), tanh: Math.tanh, ReLU: x => Math.max(0, x), 'Leaky ReLU': x => x > 0 ? x : 0.01 * x,
+            GELU: x => 0.5 * x * (1 + Math.tanh(Math.sqrt(2 / Math.PI) * (x + 0.044715 * x ** 3))), Linear: x => x }[kind];
         const at = (a, v) => [(clamp(a, -reach, reach) + reach) / (2 * reach) * w, y + high - (clamp(v, low, top) - low) / (top - low) * high];
         write(g, kind, font.monoSmall, ink.text2, w / 2, 9, { align: 'center' });
         box(g, 0, y, w, high, ink.back);
