@@ -12,7 +12,9 @@ const rates = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5];
 const activationNotes = {
     Sigmoid: 'Squeezes any sum into 0 to 1. That suits a final yes or no. Between layers it learns slowly, because even at its steepest it passes on only a quarter of each correction.',
     tanh: 'Squeezes any sum into -1 to 1. In the middle it is four times as steep as sigmoid, so corrections get through better and it usually learns faster.',
-    ReLU: 'Says 0 for any sum below zero and passes the rest on unchanged. Simple, quick and common in large networks. A neuron that is always below zero stops learning.'
+    ReLU: 'Says 0 for any sum below zero and passes the rest on unchanged. Simple, quick and common in large networks. A neuron that is always below zero stops learning.',
+    'Leaky ReLU': 'Like ReLU, but it lets 1% of a sum below zero through. So there is always a small slope, and no neuron can fall silent for good.',
+    GELU: 'Like ReLU with a soft corner and a small dip below zero. Language models such as BERT and GPT-2 use it.'
 };
 let netView, lossView, views, digitBars, guide, weightList;
 

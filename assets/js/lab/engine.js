@@ -19,7 +19,7 @@ async function startEngine() {
         load = await import(files['dotnet.js']);
         load.dotnet.withResourceLoader((type, name) => type.includes('js') ? files[name] : fetch(files[name]));
     }
-    else load = await import(new URL('engine/dotnet.js', document.baseURI));
+    else load = await import(new URL('engine/dotnet.js?v=2', document.baseURI));
     const runtime = await load.dotnet.create();
     const parts = await runtime.getAssemblyExports('PSNeuron.Web.dll');
     engine = plain(parts.PSNeuron.Web.Engine);

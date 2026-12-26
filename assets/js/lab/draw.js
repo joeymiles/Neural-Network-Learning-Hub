@@ -5,12 +5,12 @@ const palettes = {
     dark: {
         back: '#141414', surface: '#1f1f1f', surface2: '#262626', surface3: '#303030', line: '#383838', lineStrong: '#565656',
         text: '#f5f5f5', text2: '#cccccc', muted: '#a0a0a0', red: '#d42020', redFill: '#c81e1e', redText: '#ff5a50',
-        blue: '#6ea4e6', blueDot: '#96c4fa', amber: '#f2b955', green: '#54c882', grid: '#2c2c2c', plus: '#ff7860', minus: '#c8e0ff'
+        blue: '#6ea4e6', blueDot: '#96c4fa', amber: '#f2b955', green: '#54c882', violet: '#c0a2f5', grid: '#2c2c2c', plus: '#ff7860', minus: '#c8e0ff'
     },
     light: {
         back: '#ffffff', surface: '#f3f3f3', surface2: '#ffffff', surface3: '#e4e4e4', line: '#d9d9d9', lineStrong: '#a6a6a6',
         text: '#111111', text2: '#444444', muted: '#666666', red: '#d42020', redFill: '#c81e1e', redText: '#b81414',
-        blue: '#2a6fd0', blueDot: '#1a5fc7', amber: '#8a5200', green: '#18752f', grid: '#dedede', plus: '#8e0f0f', minus: '#123f86'
+        blue: '#2a6fd0', blueDot: '#1a5fc7', amber: '#8a5200', green: '#18752f', violet: '#6540b5', grid: '#dedede', plus: '#8e0f0f', minus: '#123f86'
     }
 };
 /** The colors in use. They follow the page's theme. */

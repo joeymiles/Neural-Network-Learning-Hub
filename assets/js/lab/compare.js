@@ -2,8 +2,8 @@
 'use strict';
 
 const compare = { by: null, race: null, lanes: [], finished: true, choice: null, current: -1, picture: null };
-const laneColors = () => [ink.blue, ink.amber, ink.green, ink.redText];
-const laneNames = ['blue', 'amber', 'green', 'red-text'];
+const laneColors = () => [ink.blue, ink.amber, ink.green, ink.redText, ink.violet];
+const laneNames = ['blue', 'amber', 'green', 'red-text', 'violet'];
 const compareTabs = { Change: 'Your change', Activation: 'Activation', LearningRate: 'Learning rate', Size: 'Network size' };
 
 function setUpCompare() {
@@ -22,7 +22,7 @@ function raceLanes(by) {
     switch (by) {
         // The settings before the latest change against the ones after it.
         case 'Change': return [{ ...lab.change.before, label: 'before' }, { ...now, label: 'with your change' }];
-        case 'Activation': return ['Sigmoid', 'tanh', 'ReLU'].map(activation => ({ ...now, activation, label: activation }));
+        case 'Activation': return ['Sigmoid', 'tanh', 'ReLU', 'Leaky ReLU', 'GELU'].map(activation => ({ ...now, activation, label: activation }));
         case 'LearningRate': return [...new Set([0.1, 1, 10].map(f => +clamp(now.rate * f, 0.001, 5).toPrecision(6)))].map(rate => ({ ...now, rate, label: `rate ${short(rate)}` }));
         case 'Size': return lab.about.sizes.map(hidden => ({ ...now, hidden, label: hidden.length ? `${hidden.join('+')} neuron${hidden.join() === '1' ? '' : 's'}` : 'no hidden layer' }));
     }
@@ -122,6 +122,9 @@ function drawRace(g) {
     write(g, `epoch ${whole(compare.epochs)}`, font.small, ink.muted, w, h + 12, { align: 'right' });
 }
 
+/** "ReLU", "ReLU and GELU" or "tanh, ReLU and GELU". */
+const namesOf = lanes => lanes.map(l => l.label).join(', ').replace(/, ([^,]*)$/, ' and $1');
+
 /** First what happened here, from the results. Then why, which holds in general. */
 function raceStory() {
     const { by, lanes } = compare;
@@ -134,13 +137,14 @@ function raceStory() {
         else story = `Neither got there in this time. The old settings removed ${share(a.learned)} of the error, and yours ${share(b.learned)}.`;
         return `${story} It worked from ${b.worked} of 5 random starts, against ${a.worked} before.\n\nWhy: ${lab.change.why}`;
     }
-    const best = winners(), failed = lanes.filter(l => !l.readyAt), risky = lanes.find(l => l.readyAt && l.worked < 5);
+    const best = winners(), failed = lanes.filter(l => !l.readyAt), risky = lanes.filter(l => l.readyAt && l.worked < 5);
     const story = [!best.length ? 'None of these got there reliably in the time given.'
         : best[1] && best[1].readyAt <= best[0].readyAt * 1.3 ? `${best[0].label} and ${best[1].label} were about equally quick here.` : `${best[0].label} got there first here, after ${plural(best[0].readyAt, 'epoch')}.`];
-    if (failed.length && best.length) story.push(`${failed.map(l => l.label).join(' and ')} didn't get there in time.`);
-    if (risky) story.push(`${risky.label} worked from only ${risky.worked} of 5 random starts, so it depends on luck.`);
+    if (failed.length && best.length) story.push(`${namesOf(failed)} didn't get there in time.`);
+    if (risky.length === 1) story.push(`${risky[0].label} worked from only ${risky[0].worked} of 5 random starts, so it depends on luck.`);
+    if (risky.length > 1) story.push(`${namesOf(risky)} didn't work from all 5 random starts, so they depend on luck.`);
     const why = {
-        Activation: () => 'Sigmoid passes on at most a quarter of each correction, and that shrinks with every layer. Tanh and ReLU pass on up to all of it, so they usually learn sooner. ReLU neurons can fall silent for good, which is why it sometimes depends on the start.',
+        Activation: () => 'Sigmoid passes on at most a quarter of each correction, and that shrinks with every layer. The others pass on up to all of it or slightly more, so they usually learn sooner. ReLU neurons can fall silent for good, which is why it sometimes depends on the start. Leaky ReLU and GELU avoid that, but an unlucky start can slow them down too. Small gaps between the lines are often just luck.',
         LearningRate: () => 'The learning rate is the size of each step. Small steps are safe but slow. Bigger ones are faster until they start stepping over the answer. The right size depends on the problem, so people try a few, as you just did.',
         Size: () => lab.name === 'Health' ? 'The middle layer is a narrow gate. With one neuron there, too little gets through to rebuild six readings. The sample was made from two hidden causes, how busy the server is and how much disk it uses, so two neurons are enough.'
             : lab.name === 'Fault' || lab.name === 'Words' ? 'Two neurons are a narrow gate: everything has to squeeze through two numbers, and too much gets lost. Without a hidden layer there is no gate, and every word simply votes for the answers it goes with. That already works well here. Look at the unseen score too, not only at the speed.'
